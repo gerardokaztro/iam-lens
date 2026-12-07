@@ -4,11 +4,11 @@ Cuatro herramientas para revisar políticas IAM de AWS antes de aplicarlas. Todo
 
 Proyecto abierto para la **Comunidad de AWS LATAM**. Licencia MIT.
 
-**Usalo directo: https://iam-lens.amplify.app/**
+**Úsalo directamente: https://iam-lens.amplify.app/**
 
 ## Qué hace
 
-Pegás una política (o dos) en JSON y obtenés el resultado al instante:
+Pega una política (o dos) en JSON y obtén el resultado al instante:
 
 | Herramienta | Qué te dice |
 |---|---|
@@ -19,17 +19,17 @@ Pegás una política (o dos) en JSON y obtenés el resultado al instante:
 
 ### Privacidad
 
-La página tiene una Content Security Policy con `connect-src 'none'`, así que el navegador bloquea `fetch`, XHR y WebSocket. Los datos de referencia van embebidos como scripts estáticos. Podés comprobarlo sin confiar en nadie: abrí las DevTools, pestaña Network, y usá las herramientas.
+La página tiene una Content Security Policy con `connect-src 'none'`, así que el navegador bloquea `fetch`, XHR y WebSocket. Los datos de referencia van embebidos como scripts estáticos. Puedes comprobarlo sin confiar en nadie: abre las DevTools, ve a la pestaña Network y usa las herramientas.
 
 ### Limitaciones
 
-El analizador es una ayuda de revisión, no un evaluador de IAM. Antes de apoyarte en un resultado, tené en cuenta que:
+El analizador es una ayuda de revisión, no un evaluador de IAM. Antes de apoyarte en un resultado, ten en cuenta que:
 
 - Evalúa la política pegada **de forma aislada**. Una identidad puede completar una ruta de escalación con permisos que vienen de otras políticas.
 - **Ignora `Deny`**, `NotAction`, `Resource` y `Condition` al buscar rutas de escalación. Un `Allow` de `iam:CreatePolicyVersion` se marca aunque tenga una condición o un `Deny` aparte.
 - Una acción que no está en la tabla de Policy Sentry se muestra como "Sin clasificar" en Blast radius. No se le adivina un nivel.
 - La severidad solo se asigna cuando una fuente la define para ese conjunto exacto de permisos. Si no, el hallazgo queda como "Sin severidad".
-- Los datos son una foto de un momento dado (las fechas y commits están en el pie de la página). AWS agrega acciones nuevas todo el tiempo.
+- Los datos son una foto de un momento dado (las fechas y commits de cada fuente están en la [página de licencias](public/third-party-notices.html)). AWS agrega acciones nuevas todo el tiempo.
 
 ## Cómo correrlo localmente
 
@@ -48,7 +48,7 @@ cd iam-lens
 python3 -m http.server --directory public 8000
 ```
 
-Abrí http://localhost:8000. También funciona abriendo `public/index.html` directo en el navegador, porque los datos se cargan como `<script>` y no con `fetch`.
+Abre http://localhost:8000. También funciona abriendo `public/index.html` directo en el navegador, porque los datos se cargan como `<script>` y no con `fetch`.
 
 ### Auditar el código
 
@@ -69,7 +69,7 @@ for t in tests/test-*.js; do node "$t" || break; done   # lógica y renderizado
 node tests/e2e.js                                        # navegador real (Chrome o Chromium)
 ```
 
-El E2E levanta su propio servidor y comprueba, entre otras cosas, que no haya ningún pedido fuera del propio origen. Más detalles en [CONTRIBUTING.md](CONTRIBUTING.md#tests).
+El E2E levanta su propio servidor y comprueba, entre otras cosas, que no haya ninguna solicitud fuera del propio origen. Más detalles en [CONTRIBUTING.md](CONTRIBUTING.md#tests).
 
 ### Estructura
 
@@ -93,11 +93,11 @@ Los archivos de `public/js/data/` y `public/third-party-notices.html` son **gene
 
 ### Proponer o cambiar un patrón de escalación
 
-Los patrones propios están en `scripts/data/own-patterns.json`. Mirá [CONTRIBUTING.md](CONTRIBUTING.md) para el formato y las reglas. En resumen:
+Los patrones propios están en `scripts/data/own-patterns.json`. Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para ver el formato y las reglas. En resumen:
 
-1. Agregá el patrón a `scripts/data/own-patterns.json`.
-2. Regenerá los datos (sección siguiente).
-3. Revisá `scripts/reports/privesc-report.md` y probá el patrón en el navegador.
+1. Agrega el patrón a `scripts/data/own-patterns.json`.
+2. Regenera los datos (sección siguiente).
+3. Revisa `scripts/reports/privesc-report.md` y prueba el patrón en el navegador.
 
 ### Regenerar los datos
 
@@ -122,7 +122,7 @@ python3 scripts/build-data.py privesc --pathfinding "$S/pathfinding" --cloud-aud
 python3 scripts/build-data.py notices --policy-sentry "$S/policy_sentry" --pathfinding "$S/pathfinding" --cloud-audit "$S/cloud-audit" --pacu "$S/pacu"
 ```
 
-Para actualizar a datos más nuevos, usá un checkout de la rama principal de cada fuente en lugar de los commits fijados, y revisá el diff y `scripts/reports/privesc-report.md`: ahí está cada entrada de cada fuente y qué se hizo con ella.
+Para actualizar a datos más nuevos, usa un checkout de la rama principal de cada fuente en lugar de los commits fijados, y revisa el diff y `scripts/reports/privesc-report.md`: ahí está cada entrada de cada fuente y qué se hizo con ella.
 
 ## De dónde salen los datos
 
@@ -142,11 +142,11 @@ aws amplifygen3 deploy                     # preview
 aws amplifygen3 deploy -e production
 ```
 
-`amplify.jsonc` ya indica que no hay build y que solo se publica `public/`. Cualquier hosting de archivos estáticos sirve igual. Si usás otro, conservá los encabezados de seguridad, en especial la CSP.
+`amplify.jsonc` ya indica que no hay build y que solo se publica `public/`. Cualquier hosting de archivos estáticos sirve igual. Si usas otro, conserva los encabezados de seguridad, en especial la CSP.
 
 ## Contribuir
 
-Los aportes son bienvenidos: patrones de escalación nuevos, correcciones y mejoras. Leé [CONTRIBUTING.md](CONTRIBUTING.md).
+Los aportes son bienvenidos: patrones de escalación nuevos, correcciones y mejoras. Lee [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia
 

@@ -144,7 +144,7 @@
   document.getElementById("b-run").addEventListener("click", () => {
     const errEl = document.getElementById("b-err"); errEl.style.display = "none";
     const raw = document.getElementById("b-input").value.trim();
-    if (!raw) { errEl.textContent = "Pegá una política IAM en formato JSON."; errEl.style.display = "block"; document.getElementById("b-results").style.display = "none"; return; }
+    if (!raw) { errEl.textContent = "Pega una política IAM en formato JSON."; errEl.style.display = "block"; document.getElementById("b-results").style.display = "none"; return; }
     let policy;
     try { policy = parseOrThrow(raw); }
     catch(e){ errEl.textContent = e.message.startsWith('No se') ? e.message : "JSON inválido: " + e.message; errEl.style.display = "block"; document.getElementById("b-results").style.display = "none"; return; }

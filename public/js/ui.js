@@ -1,4 +1,4 @@
-// Mejoras de UI/accesibilidad y pie de página. No toca la lógica de análisis ni usa red.
+// Mejoras de UI y accesibilidad. No toca la lógica de análisis ni usa red.
 (function(){
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scrollBehavior = reduceMotion ? 'auto' : 'smooth';
@@ -33,15 +33,4 @@
     [isMac ? '⌘' : 'Ctrl', '↵'].forEach(k => { const kb = document.createElement('kbd'); kb.textContent = k; h.appendChild(kb); });
     h.appendChild(document.createTextNode(' para ejecutar'));
   });
-  // Pie de página: fecha y commit de cada snapshot, tomados del dato embebido (no se escriben a mano, no se desactualizan).
-  (function(){
-    const el = document.getElementById('credits-snapshot');
-    const D = window.IAMLensData || {};
-    if (!el || !D.accessLevels || !D.privesc) return;
-    const short = c => String(c).slice(0, 7);
-    const ps = D.accessLevels.meta;
-    const parts = ['Policy Sentry ' + ps.commitDate + ' (' + short(ps.commit) + ')']
-      .concat(D.privesc.meta.sources.map(s => s.name.split(' ')[0] + ' ' + s.date + ' (' + short(s.commit) + ')'));
-    el.textContent = 'Snapshots de datos: ' + parts.join(' · ') + '.';
-  })();
 })();

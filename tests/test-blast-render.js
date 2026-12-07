@@ -28,7 +28,7 @@ assert(out.html.includes("Permisos ×547") && out.html.includes("Tagging ×709")
 console.log("ok: Action * ->", (out.html.match(/<div class="n"[^>]*>(\d+)<\/div>/g)||[]).join(" "));
 
 // vacío / JSON inválido / sin Allow
-assert(run("").err.startsWith("Pegá"));
+assert(run("").err.startsWith("Pega una política"));
 assert(run("{no json").err.startsWith("JSON inválido"));
 out = run({ Statement:[{ Effect:"Deny", Action:"s3:*", Resource:"*" }] });
 assert(out.html.includes("No se encontraron acciones Allow"));

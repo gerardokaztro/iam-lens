@@ -67,8 +67,8 @@ const getJSON = u => new Promise((res, rej) => {
   check("carga sin errores de consola, CSP ni red", problems.length === 0, problems.map(p => JSON.stringify(p.params).slice(0, 300)).join(" | "));
   check("datos embebidos presentes", await ev("!!(window.IAMLensData && IAMLensData.accessLevels && IAMLensData.privesc)"));
   check("contador del subtitulo = patrones del dato", await ev("document.getElementById('a-count').textContent === String(IAMLensData.privesc.patterns.length)"));
-  const snap = await ev("document.getElementById('credits-snapshot').textContent");
-  check("footer: snapshots rellenados desde el dato", await ev("(() => { const t = document.getElementById('credits-snapshot').textContent, m = IAMLensData.accessLevels.meta; return t.includes('Policy Sentry ' + m.commitDate + ' (' + m.commit.slice(0,7) + ')') && IAMLensData.privesc.meta.sources.every(s => t.includes(s.date + ' (' + s.commit.slice(0,7) + ')')); })()"), snap);
+  check("navbar: enlace al blog roadtocloudsec.la con nombre accesible", await ev("(() => { const a = document.querySelector('.nav a[href=\"https://roadtocloudsec.la/\"]'); return !!a && a.target === '_blank' && /noopener/.test(a.rel) && a.getAttribute('aria-label') === 'Blog Road to CloudSec'; })()"));
+  check("footer: sin detalle de snapshots (vive en la página de licencias)", await ev("!document.getElementById('credits-snapshot') && document.querySelectorAll('footer p').length === 2"));
   check("footer: enlaces a las 4 fuentes + licencias", await ev("['salesforce/policy_sentry','pathfinding.cloud','gebalamariusz/cloud-audit','RhinoSecurityLabs/pacu','third-party-notices.html'].every(h => document.querySelector('#credits a[href*=\"'+h+'\"]'))"));
   check("footer: enlaces externos con noopener y _blank", await ev("[...document.querySelectorAll('footer a[href^=http]')].every(a => /noopener/.test(a.rel) && a.target==='_blank')"));
 

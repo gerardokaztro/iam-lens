@@ -1,17 +1,17 @@
 # Cómo contribuir
 
-IAM Lens es un proyecto abierto para la Comunidad de AWS LATAM y se mejora con aportes de la comunidad. Podés sumar patrones de escalación de privilegios, corregir errores o mejorar las herramientas. No hace falta pedir permiso: abrí un issue o un pull request.
+IAM Lens es un proyecto abierto para la Comunidad de AWS LATAM y se mejora con aportes de la comunidad. Puedes sumar patrones de escalación de privilegios, corregir errores o mejorar las herramientas. No hace falta pedir permiso: abre un issue o un pull request.
 
-Al enviar un aporte aceptás que se publique bajo la licencia [MIT](LICENSE) del proyecto.
+Al enviar un aporte aceptas que se publique bajo la licencia [MIT](LICENSE) del proyecto.
 
 ## Formas de ayudar
 
-- **Proponer un patrón de escalación.** Es el aporte más útil. Si no querés editar el JSON, abrí un issue con los permisos y un enlace a la fuente.
-- **Reportar un falso positivo o un falso negativo** del analizador. Incluí la política mínima que lo reproduce.
+- **Proponer un patrón de escalación.** Es el aporte más útil. Si no quieres editar el JSON, abre un issue con los permisos y un enlace a la fuente.
+- **Reportar un falso positivo o un falso negativo** del analizador. Incluye la política mínima que lo reproduce.
 - **Corregir textos** (están en español neutro) o mejorar la accesibilidad.
 - **Mejorar el código** de `public/js/`.
 
-No pegues políticas reales de tu organización ni IDs de cuenta, ARNs de producción o datos sensibles en issues ni PRs. Reemplazalos por valores de ejemplo.
+No pegues políticas reales de tu organización ni IDs de cuenta, ARNs de producción o datos sensibles en issues ni PRs. Reemplázalos por valores de ejemplo.
 
 ## Agregar un patrón de escalación
 
@@ -37,25 +37,25 @@ Reglas:
 - `sev`: `crit`, `high` o `med`.
 - `paths`: lista de caminos alternativos (**O**). Cada camino es una lista de permisos que se necesitan **todos juntos** (**Y**). El patrón dispara si algún camino queda completo.
 - **Los permisos van en minúsculas**: `iam:passrole`, no `iam:PassRole`. El analizador compara en minúsculas. `scripts/build-data.py privesc` valida cada patrón propio y corta con un error si un permiso tiene mayúsculas, si `sev` no es `crit`, `high` o `med`, o si falta un campo.
-- Citá la fuente en el PR (investigación, documentación de AWS, herramienta). Un patrón sin referencia es difícil de revisar.
-- No inventes severidades. Si no hay criterio para asignarla, explicá el motivo en el PR y elegí la más conservadora.
-- Escribí `title`, `desc` y `fix` en español, sin traducir de forma libre detalles que la fuente no dice.
+- Cita la fuente en el PR (investigación, documentación de AWS, herramienta). Un patrón sin referencia es difícil de revisar.
+- No inventes severidades. Si no hay criterio para asignarla, explica el motivo en el PR y elige la más conservadora.
+- Escribe `title`, `desc` y `fix` en español neutro, sin traducir de forma libre detalles que la fuente no dice.
 
-Después de editar, regenerá los datos y revisá el resultado. Los comandos están en el [README](README.md#regenerar-los-datos). Hace falta Python 3.9 o superior y PyYAML. Luego:
+Después de editar, regenera los datos y revisa el resultado. Los comandos están en el [README](README.md#regenerar-los-datos). Hace falta Python 3.9 o superior y PyYAML. Luego:
 
-1. Abrí `scripts/reports/privesc-report.md` y comprobá que el patrón aparece donde esperás. Si una fuente ya cubre el mismo conjunto exacto de permisos, se asocia sola.
-2. Levantá el sitio (`python3 -m http.server --directory public 8000`), pegá una política con los permisos del patrón y comprobá que dispara.
-3. Pegá una política con **solo una parte** de los permisos y comprobá que **no** dispara.
+1. Abre `scripts/reports/privesc-report.md` y comprueba que el patrón aparece donde esperas. Si una fuente ya cubre el mismo conjunto exacto de permisos, se asocia sola.
+2. Levanta el sitio (`python3 -m http.server --directory public 8000`), pega una política con los permisos del patrón y comprueba que dispara.
+3. Pega una política con **solo una parte** de los permisos y comprueba que **no** dispara.
 
-Para excluir algo que viene de una fuente, agregalo a `scripts/data/curation.json` con el motivo. Toda exclusión lleva su explicación.
+Para excluir algo que viene de una fuente, agrégalo a `scripts/data/curation.json` con el motivo. Toda exclusión lleva su explicación.
 
-Incluí en el PR los archivos generados (`public/js/data/privesc-patterns.js`, `scripts/reports/privesc-report.md`). Nunca los edites a mano.
+Incluye en el PR los archivos generados (`public/js/data/privesc-patterns.js`, `scripts/reports/privesc-report.md`). Nunca los edites a mano.
 
 ## Cambios en el código
 
 - El sitio es estático y sin dependencias. No agregues librerías, ni un paso de build, ni llamadas de red. La CSP usa `connect-src 'none'` y es una garantía de privacidad del proyecto.
 - Todo texto que venga de la política pegada debe pasar por `esc()` (en `public/js/shared.js`) antes de insertarse como HTML. `tests/test-escape.js` lo verifica para Diff y Condiciones.
-- Corré los tests (abajo) y probalo en el navegador con las cuatro pestañas antes de abrir el PR.
+- Ejecuta los tests (abajo) y prueba el cambio en el navegador con las cuatro pestañas antes de abrir el PR.
 
 ## Tests
 
@@ -65,10 +65,10 @@ No hay dependencias que instalar. Hace falta Node.js 22 o superior:
 for t in tests/test-*.js; do node "$t" || break; done
 ```
 
-Para la prueba de punta a punta con un navegador real (`node tests/e2e.js`) hace falta Chrome o Chromium. Levanta su propio servidor sobre `public/`. Si no lo encuentra, indicalo con `CHROME=/ruta/al/binario`. Con `IAM_LENS_URL=https://...` prueba un sitio ya publicado.
+Para la prueba de punta a punta con un navegador real (`node tests/e2e.js`) hace falta Chrome o Chromium. Levanta su propio servidor sobre `public/`. Si no lo encuentra, indícalo con `CHROME=/ruta/al/binario`. Con `IAM_LENS_URL=https://...` prueba un sitio ya publicado.
 
-Si agregás un patrón o cambiás un comportamiento, sumá un test en `tests/`.
+Si agregas un patrón o cambias un comportamiento, suma un test en `tests/`.
 
 ## Pull requests
 
-Mantenelos chicos y enfocados en una sola cosa. Contá qué cambia y por qué, y cómo lo probaste.
+Mantenlos pequeños y enfocados en una sola cosa. Explica qué cambia, por qué y cómo lo probaste.

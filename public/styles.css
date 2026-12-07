@@ -43,6 +43,7 @@ h2{font-size:22px;font-weight:700;margin:0 0 8px;letter-spacing:-0.02em;line-hei
 .logo{display:block;flex:none;border-radius:9px}
 .nav a{display:inline-flex;align-items:center;gap:8px;color:var(--fg-muted);text-decoration:none;font-size:13px;font-weight:600;padding:8px 12px;border-radius:10px;border:1px solid var(--border-subtle);transition:background .15s,color .15s,border-color .15s}
 .nav a:hover{color:#fff;background:rgba(255,255,255,0.07);border-color:var(--border)}
+.nav{display:flex;align-items:center;gap:8px}
 
 /* ---------- hero ---------- */
 .hero{padding:60px 0 34px}

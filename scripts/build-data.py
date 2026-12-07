@@ -177,7 +177,7 @@ def validate_own_patterns(own):
                 continue
             for perm in path:
                 if not isinstance(perm, str) or not OWN_PERM_RE.match(perm):
-                    hint = " (usá %r)" % perm.lower() if isinstance(perm, str) and OWN_PERM_RE.match(perm.lower()) else ""
+                    hint = " (usa %r)" % perm.lower() if isinstance(perm, str) and OWN_PERM_RE.match(perm.lower()) else ""
                     errors.append("%s: permiso inválido %r en paths[%d]: debe ser servicio:accion en minúsculas%s" % (where, perm, j, hint))
     if errors:
         sys.exit("Patrones propios inválidos:\n  " + "\n  ".join(errors))

@@ -58,7 +58,7 @@
       const effect = stmt.Effect || "Allow";
       html += `<div class="cond-card"><div class="stmthead">Statement ${idx} — ${esc(effect)} · ${actions} · ${resources}</div>`;
       if (!stmt.Condition || Object.keys(stmt.Condition).length === 0) {
-        html += `<div class="nocond">Sin bloque Condition — este permiso aplica siempre que el action/resource matcheen, sin restricciones adicionales.</div>`;
+        html += `<div class="nocond">Sin bloque Condition: este permiso aplica siempre que la acción y el recurso coincidan, sin restricciones adicionales.</div>`;
       } else {
         const lines = explainConditionBlock(stmt.Condition);
         html += `<div class="cond-sentence">Esto <b>${effect === "Deny" ? "deniega" : "permite"}</b> ${actions} solo si:<br>` +
@@ -83,7 +83,7 @@
   document.getElementById("c-run").addEventListener("click", () => {
     const errEl = document.getElementById("c-err"); errEl.style.display = "none";
     const raw = document.getElementById("c-input").value.trim();
-    if (!raw) { errEl.textContent = "Pegá una política IAM en formato JSON."; errEl.style.display = "block"; document.getElementById("c-results").style.display = "none"; return; }
+    if (!raw) { errEl.textContent = "Pega una política IAM en formato JSON."; errEl.style.display = "block"; document.getElementById("c-results").style.display = "none"; return; }
     let policy;
     try { policy = parseOrThrow(raw); }
     catch(e){ errEl.textContent = e.message.startsWith('No se') ? e.message : "JSON inválido: " + e.message; errEl.style.display = "block"; document.getElementById("c-results").style.display = "none"; return; }
