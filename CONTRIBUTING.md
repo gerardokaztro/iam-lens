@@ -1,6 +1,6 @@
 # Cómo contribuir
 
-IAM Lens es un proyecto de la comunidad CloudSec LATAM y se mejora con aportes de la comunidad. Podés sumar patrones de escalación de privilegios, corregir errores o mejorar las herramientas. No hace falta pedir permiso: abrí un issue o un pull request.
+IAM Lens es un proyecto abierto para la Comunidad de AWS LATAM y se mejora con aportes de la comunidad. Podés sumar patrones de escalación de privilegios, corregir errores o mejorar las herramientas. No hace falta pedir permiso: abrí un issue o un pull request.
 
 Al enviar un aporte aceptás que se publique bajo la licencia [MIT](LICENSE) del proyecto.
 

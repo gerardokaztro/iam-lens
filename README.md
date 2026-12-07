@@ -2,7 +2,7 @@
 
 Cuatro herramientas para revisar políticas IAM de AWS antes de aplicarlas. Todo corre en tu navegador: no hay backend, no se envía ni se guarda ninguna política.
 
-Proyecto abierto de la comunidad **CloudSec LATAM**. Licencia MIT.
+Proyecto abierto para la **Comunidad de AWS LATAM**. Licencia MIT.
 
 **Usalo directo: https://iam-lens.amplify.app/**
 
