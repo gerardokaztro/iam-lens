@@ -1,0 +1,12 @@
+.DS_Store
+node_modules/
+/.amplify/
+.env*
+.secrets/
+
+# Material interno y artefactos locales (no se publican)
+.backup-*/
+.agents/
+.venv/
+__pycache__/
+.kiro/

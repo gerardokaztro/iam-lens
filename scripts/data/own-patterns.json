@@ -1,0 +1,194 @@
+[
+  {
+    "id": "createpolicyversion",
+    "sev": "crit",
+    "title": "Puede crear una nueva versión de política y hacerla la default",
+    "desc": "Con iam:CreatePolicyVersion, cualquier identidad con esta política puede otorgarse a sí misma permisos de administrador creando una nueva versión de cualquier política gestionada que ya tenga adjunta.",
+    "fix": "Restringir Resource a ARNs de políticas específicas, nunca \"*\".",
+    "paths": [
+      [
+        "iam:createpolicyversion"
+      ]
+    ]
+  },
+  {
+    "id": "setdefaultpolicyversion",
+    "sev": "crit",
+    "title": "Puede activar una versión anterior de una política",
+    "desc": "Permite revertir una política a una versión previa más permisiva (ej. con AdministratorAccess) sin pasar por aprobación.",
+    "fix": "Restringir Resource, o remover si no es necesario para el rol.",
+    "paths": [
+      [
+        "iam:setdefaultpolicyversion"
+      ]
+    ]
+  },
+  {
+    "id": "createaccesskey",
+    "sev": "high",
+    "title": "Puede crear access keys para otros usuarios",
+    "desc": "Con iam:CreateAccessKey sobre otros usuarios, se puede generar credenciales de larga duración para cualquier usuario IAM y actuar como ellos.",
+    "fix": "Restringir Resource al propio usuario (aws:username) o eliminar el permiso.",
+    "paths": [
+      [
+        "iam:createaccesskey"
+      ]
+    ]
+  },
+  {
+    "id": "createloginprofile",
+    "sev": "high",
+    "title": "Puede crear o cambiar la contraseña de consola de otro usuario",
+    "desc": "Permite tomar control de la consola de otro usuario IAM estableciendo o reseteando su contraseña.",
+    "fix": "Restringir a Resource propio o remover.",
+    "paths": [
+      [
+        "iam:createloginprofile"
+      ],
+      [
+        "iam:updateloginprofile"
+      ]
+    ]
+  },
+  {
+    "id": "attachpolicy",
+    "sev": "crit",
+    "title": "Puede adjuntar políticas administradas (ej. AdministratorAccess)",
+    "desc": "Con esta acción, la identidad puede adjuntarse a sí misma o a otra identidad una política administrada con privilegios de administrador.",
+    "fix": "Usar un permissions boundary o restringir qué políticas se pueden adjuntar vía condición.",
+    "paths": [
+      [
+        "iam:attachuserpolicy"
+      ],
+      [
+        "iam:attachgrouppolicy"
+      ],
+      [
+        "iam:attachrolepolicy"
+      ]
+    ]
+  },
+  {
+    "id": "putinlinepolicy",
+    "sev": "crit",
+    "title": "Puede inyectar una política inline con permisos arbitrarios",
+    "desc": "Permite escribir una política inline con cualquier permiso en un usuario, grupo o rol existente.",
+    "fix": "Restringir Resource a identidades específicas, nunca \"*\".",
+    "paths": [
+      [
+        "iam:putuserpolicy"
+      ],
+      [
+        "iam:putgrouppolicy"
+      ],
+      [
+        "iam:putrolepolicy"
+      ]
+    ]
+  },
+  {
+    "id": "addusertogroup",
+    "sev": "high",
+    "title": "Puede añadir usuarios a grupos con más privilegios",
+    "desc": "Si existe un grupo con permisos elevados, cualquier identidad con esta acción puede auto-agregarse a ese grupo.",
+    "fix": "Restringir a grupos específicos de bajo privilegio.",
+    "paths": [
+      [
+        "iam:addusertogroup"
+      ]
+    ]
+  },
+  {
+    "id": "updateassumerolepolicy",
+    "sev": "crit",
+    "title": "Puede modificar la trust policy de un rol",
+    "desc": "Permite cambiar quién puede asumir un rol — incluyendo agregarse a sí mismo como principal de confianza de un rol con más privilegios.",
+    "fix": "Restringir Resource a roles específicos de bajo privilegio.",
+    "paths": [
+      [
+        "iam:updateassumerolepolicy"
+      ]
+    ]
+  },
+  {
+    "id": "passrole",
+    "sev": "high",
+    "title": "iam:PassRole presente",
+    "desc": "Por sí solo no es crítico, pero combinado con permisos para crear recursos de cómputo (Lambda, EC2, Glue, CloudFormation) es la base de varios patrones de escalación de privilegios conocidos — el servicio asume el rol pasado con los permisos de ese rol.",
+    "fix": "Agregar una condición iam:PassedToService que limite a qué servicio se puede pasar el rol.",
+    "paths": [
+      [
+        "iam:passrole"
+      ]
+    ]
+  },
+  {
+    "id": "lambda-chain",
+    "sev": "high",
+    "title": "Crear + invocar funciones Lambda",
+    "desc": "Combinado con iam:PassRole en la misma política, permite crear una función Lambda con un rol de más privilegio y ejecutar código arbitrario con esos permisos.",
+    "fix": "Si también tiene iam:PassRole, restringir qué roles se pueden pasar a Lambda.",
+    "paths": [
+      [
+        "lambda:createfunction"
+      ],
+      [
+        "lambda:invokefunction"
+      ]
+    ]
+  },
+  {
+    "id": "ec2-run",
+    "sev": "med",
+    "title": "Puede lanzar instancias EC2",
+    "desc": "Combinado con iam:PassRole, permite lanzar una instancia con un instance profile de más privilegio y acceder a esas credenciales desde la instancia.",
+    "fix": "Si también tiene iam:PassRole, restringir los instance profiles permitidos.",
+    "paths": [
+      [
+        "ec2:runinstances"
+      ]
+    ]
+  },
+  {
+    "id": "cfn-createstack",
+    "sev": "med",
+    "title": "Puede crear CloudFormation stacks",
+    "desc": "Combinado con iam:PassRole, CloudFormation puede crear recursos con un rol de más privilegio que el del usuario que lanza el stack.",
+    "fix": "Si también tiene iam:PassRole, restringir los roles que CloudFormation puede asumir.",
+    "paths": [
+      [
+        "cloudformation:createstack"
+      ]
+    ]
+  },
+  {
+    "id": "glue-devendpoint",
+    "sev": "med",
+    "title": "Puede crear/modificar un Glue Dev Endpoint",
+    "desc": "Combinado con iam:PassRole, un dev endpoint de Glue da acceso SSH a un entorno con el rol de Glue adjunto.",
+    "fix": "Restringir si no es estrictamente necesario.",
+    "paths": [
+      [
+        "glue:createdevendpoint"
+      ],
+      [
+        "glue:updatedevendpoint"
+      ]
+    ]
+  },
+  {
+    "id": "datapipeline",
+    "sev": "med",
+    "title": "Puede crear Data Pipelines",
+    "desc": "Combinado con iam:PassRole, permite ejecutar tareas con el rol de un pipeline existente de más privilegio.",
+    "fix": "Restringir si no es estrictamente necesario.",
+    "paths": [
+      [
+        "datapipeline:createpipeline"
+      ],
+      [
+        "datapipeline:putpipelinedefinition"
+      ]
+    ]
+  }
+]

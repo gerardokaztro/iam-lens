@@ -1,0 +1,9 @@
+{
+  "name": "iam-lens",
+  // Sitio 100% estático: nada que instalar ni compilar. Se publica solo public/.
+  "deploy": {
+    "install": "true",
+    "build": "true",
+    "output_directory": "public"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "_doc": "Decisiones humanas del generador de patrones. Todo lo demás es determinístico. Cada exclusión lleva su motivo; el reporte las lista. Para incluir una entrada que quedó excluida, agregala a scripts/data/own-patterns.json con su texto y severidad: las fuentes se asocian solas por conjunto exacto de permisos.",
+  "hints": {
+    "_doc": "Patrones propios cuyo camino de una sola acción es la MITAD de una ruta completa documentada (la otra mitad es iam:PassRole u otras acciones). Se conservan tal cual (el fix del propio patrón anticipa que iam:PassRole puede venir de otra política). Clave = id propio -> acción del camino -> refs de las rutas completas cuyo disparo suprime ese aviso parcial (para no duplicar).",
+    "lambda-chain": {
+      "lambda:createfunction": [
+        "pf:lambda-001",
+        "pf:lambda-002",
+        "pf:lambda-006"
+      ],
+      "lambda:invokefunction": [
+        "pf:lambda-001"
+      ]
+    },
+    "ec2-run": {
+      "ec2:runinstances": [
+        "pf:ec2-001"
+      ]
+    },
+    "cfn-createstack": {
+      "cloudformation:createstack": [
+        "pf:cloudformation-001"
+      ]
+    },
+    "glue-devendpoint": {
+      "glue:createdevendpoint": [
+        "pf:glue-001"
+      ]
+    },
+    "datapipeline": {
+      "datapipeline:createpipeline": [
+        "pf:datapipeline-001"
+      ],
+      "datapipeline:putpipelinedefinition": [
+        "pf:datapipeline-001"
+      ]
+    }
+  },
+  "building_blocks": {
+    "_doc": "Patrones propios que no son una ruta completa sino una pieza de muchas. Se tratan aparte en el motor y se cita la categoría de pathfinding.cloud que describe ese rol.",
+    "passrole": [
+      "pf:category/new-passrole"
+    ]
+  },
+  "exclude": [
+    {
+      "ref": "pf:sts-001",
+      "reason": "Depende por completo de la trust policy del rol destino (la propia fuente lo llama confianza bidireccional). No se puede evaluar desde una política de identidad pegada."
+    },
+    {
+      "ref": "ca:SSM:GetParameter",
+      "reason": "Lectura de datos (parámetros), no un camino de escalación definido por permisos IAM. Clasificarlo como escalación sería inexacto."
+    },
+    {
+      "ref": "pacu:CodeStarCreateProjectFromTemplate",
+      "reason": "AWS CodeStar discontinuó la creación de proyectos el 2024-07-31 (https://aws.amazon.com/codestar/faqs/)."
+    },
+    {
+      "ref": "pacu:CodeStarCreateProjectThenAssociateTeamMember",
+      "reason": "AWS CodeStar discontinuó la creación de proyectos el 2024-07-31 (https://aws.amazon.com/codestar/faqs/)."
+    },
+    {
+      "ref": "pacu:PassExistingRoleToNewCodeStarProject",
+      "reason": "AWS CodeStar discontinuó la creación de proyectos el 2024-07-31 (https://aws.amazon.com/codestar/faqs/)."
+    }
+  ]
+}

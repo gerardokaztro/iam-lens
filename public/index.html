@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Garantía técnica de "cero red": solo scripts/estilos propios, y connect-src 'none' bloquea fetch/XHR/WebSocket. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'self'; form-action 'none'; base-uri 'none'">
+<title>IAM Lens — 4 herramientas IAM client-side</title>
+<meta name="description" content="Analizador de riesgos, diff, explicador de condiciones y blast radius para políticas IAM. 100% en tu navegador, sin backend.">
+<meta name="theme-color" content="#0B0F1A">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://iam-lens.amplify.app/">
+<meta property="og:title" content="IAM Lens — 4 herramientas IAM, sin backend">
+<meta property="og:description" content="Analizá, compará y explicá políticas IAM al instante. Todo corre en tu navegador: nada se envía ni se guarda.">
+<meta property="og:image" content="https://iam-lens.amplify.app/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="IAM Lens: 4 herramientas IAM, sin backend">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="wrap">
+  <main id="main">
+  <div class="eyebrow">🧭 IAM Lens</div>
+  <h1>4 herramientas IAM, sin backend</h1>
+  <p class="sub">Pegás una política (o dos) y obtenés el análisis al instante. Pensado para revisar antes de aplicar — en PRs, en IaC, o antes de dar un alta.</p>
+  <div class="badge-local"><span aria-hidden="true">●</span> 100% en tu navegador — nada se envía ni se guarda en ningún servidor</div>
+
+  <div class="tabs" role="tablist" aria-label="Herramientas IAM">
+    <button class="tab active" role="tab" id="tab-analyzer" aria-controls="panel-analyzer" aria-selected="true" tabindex="0" data-tab="analyzer"><span class="n" aria-hidden="true">①</span> Analizador de riesgos</button>
+    <button class="tab" role="tab" id="tab-diff" aria-controls="panel-diff" aria-selected="false" tabindex="-1" data-tab="diff"><span class="n" aria-hidden="true">②</span> Diff de políticas</button>
+    <button class="tab" role="tab" id="tab-cond" aria-controls="panel-cond" aria-selected="false" tabindex="-1" data-tab="cond"><span class="n" aria-hidden="true">③</span> Explicador de condiciones</button>
+    <button class="tab" role="tab" id="tab-blast" aria-controls="panel-blast" aria-selected="false" tabindex="-1" data-tab="blast"><span class="n" aria-hidden="true">④</span> Blast radius</button>
+  </div>
+
+  <!-- ============ TAB 1: ANALYZER ============ -->
+  <div class="panel active" id="panel-analyzer" role="tabpanel" aria-labelledby="tab-analyzer" tabindex="0">
+    <h2>Analizador de riesgos</h2>
+    <p class="sub">Detecta wildcards peligrosos y <span id="a-count">68</span> patrones documentados de escalación de privilegios (pathfinding.cloud, cloud-audit, Pacu y Rhino Security Labs). Evalúa la política pegada de forma aislada: una identidad puede completar una ruta con permisos de otras políticas.</p>
+    <textarea id="a-input" aria-label="Política IAM a analizar (JSON)" spellcheck="false" placeholder='{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": "iam:PassRole", "Resource": "*" }
+  ]
+}'></textarea>
+    <div class="row">
+      <button class="btn-primary" id="a-analyze">Analizar política</button>
+      <button class="btn-ghost" id="a-example">Cargar ejemplo riesgoso</button>
+      <button class="btn-ghost" id="a-clear">Limpiar</button>
+    </div>
+    <div class="err" id="a-err" role="alert"></div>
+    <div class="results" id="a-results" aria-live="polite">
+      <div class="summary" id="a-summary"></div>
+      <div id="a-list"></div>
+    </div>
+  </div>
+
+  <!-- ============ TAB 2: DIFF ============ -->
+  <div class="panel" id="panel-diff" role="tabpanel" aria-labelledby="tab-diff" tabindex="0">
+    <h2>Diff de políticas</h2>
+    <p class="sub">Pegá la política actual y la nueva (ej. antes/después de un PR de IaC) y mirá exactamente qué permisos se ganan o se pierden.</p>
+    <div class="cols2">
+      <div>
+        <div class="colhead">Política A (actual)</div>
+        <textarea id="d-a" aria-label="Política A, actual (JSON)" spellcheck="false" placeholder='Pegá la política actual...'></textarea>
+      </div>
+      <div>
+        <div class="colhead">Política B (nueva/propuesta)</div>
+        <textarea id="d-b" aria-label="Política B, nueva (JSON)" spellcheck="false" placeholder='Pegá la política propuesta...'></textarea>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn-primary" id="d-run">Comparar</button>
+      <button class="btn-ghost" id="d-example">Cargar ejemplo</button>
+      <button class="btn-ghost" id="d-clear">Limpiar</button>
+    </div>
+    <div class="err" id="d-err" role="alert"></div>
+    <div class="results" id="d-results" aria-live="polite"></div>
+  </div>
+
+  <!-- ============ TAB 3: CONDITION EXPLAINER ============ -->
+  <div class="panel" id="panel-cond" role="tabpanel" aria-labelledby="tab-cond" tabindex="0">
+    <h2>Explicador de condiciones / ARNs</h2>
+    <p class="sub">Pegá una política con bloques <code>Condition</code> y obtené la traducción en lenguaje simple: "esto permite X solo si Y".</p>
+    <textarea id="c-input" aria-label="Política IAM con condiciones (JSON)" spellcheck="false" placeholder='{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::mi-bucket/*",
+      "Condition": {
+        "StringEquals": { "aws:PrincipalOrgID": "o-abc123" },
+        "IpAddress": { "aws:SourceIp": "190.12.0.0/16" }
+      }
+    }
+  ]
+}'></textarea>
+    <div class="row">
+      <button class="btn-primary" id="c-run">Explicar</button>
+      <button class="btn-ghost" id="c-example">Cargar ejemplo</button>
+      <button class="btn-ghost" id="c-clear">Limpiar</button>
+    </div>
+    <div class="err" id="c-err" role="alert"></div>
+    <div class="results" id="c-results" aria-live="polite"></div>
+  </div>
+
+  <!-- ============ TAB 4: BLAST RADIUS ============ -->
+  <div class="panel" id="panel-blast" role="tabpanel" aria-labelledby="tab-blast" tabindex="0">
+    <h2>Calculadora de blast radius</h2>
+    <p class="sub">Pegá una política y mirá qué servicios toca y con qué nivel de acceso (List, Read, Write, administración de permisos y Tagging, según la tabla de Policy Sentry) — útil para dimensionar el impacto antes de aprobar un alta.</p>
+    <textarea id="b-input" aria-label="Política IAM para blast radius (JSON)" spellcheck="false" placeholder='Pegá una política IAM...'></textarea>
+    <div class="row">
+      <button class="btn-primary" id="b-run">Calcular blast radius</button>
+      <button class="btn-ghost" id="b-example">Cargar ejemplo</button>
+      <button class="btn-ghost" id="b-clear">Limpiar</button>
+    </div>
+    <div class="err" id="b-err" role="alert"></div>
+    <div class="results" id="b-results" aria-live="polite"></div>
+  </div>
+
+  </main>
+  <footer>
+    <p>Hecho para la comunidad CloudSec LATAM · no se almacenan ni transmiten políticas · los datos van embebidos en el sitio, sin llamadas en runtime</p>
+    <p id="credits">
+      <b>Niveles de acceso (Blast radius):</b> <a href="https://github.com/salesforce/policy_sentry" target="_blank" rel="noopener noreferrer">Policy Sentry</a> (Salesforce, MIT), a partir de la documentación de AWS
+      <a href="https://docs.aws.amazon.com/service-authorization/latest/reference/" target="_blank" rel="noopener noreferrer">Actions, resources, and condition keys</a>.<br>
+      <b>Patrones de escalación (Analizador):</b> <a href="https://pathfinding.cloud" target="_blank" rel="noopener noreferrer">pathfinding.cloud</a> (Datadog, Apache-2.0),
+      <a href="https://github.com/gebalamariusz/cloud-audit" target="_blank" rel="noopener noreferrer">cloud-audit</a> (Mariusz Gebala, MIT) y
+      <a href="https://github.com/RhinoSecurityLabs/pacu" target="_blank" rel="noopener noreferrer">Pacu</a> (Rhino Security Labs, BSD-3-Clause), sobre la investigación original de Spencer Gietzen / Rhino Security Labs.
+      <span id="credits-snapshot"></span><br>
+      <a href="third-party-notices.html">Licencias y avisos de terceros</a>
+    </p>
+  </footer>
+</div>
+
+<script src="js/shared.js"></script>
+<script src="js/data/access-levels.js"></script>
+<script src="js/data/privesc-patterns.js"></script>
+<script src="js/analyzer.js"></script>
+<script src="js/diff.js"></script>
+<script src="js/conditions.js"></script>
+<script src="js/blast-radius.js"></script>
+<script src="js/app.js"></script>
+<script src="js/ui.js"></script>
+<noscript><p style="text-align:center;color:#F4CE7B;padding:16px">Esta herramienta necesita JavaScript habilitado para analizar políticas. No se envía ningún dato.</p></noscript>
+</body>
+</html>
