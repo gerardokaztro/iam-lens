@@ -83,6 +83,7 @@ public/                       # lo único que se publica
 tests/                        # pruebas de lógica, renderizado y navegador (no se publica)
 scripts/                      # generador de los datos (no se publica)
   build-data.py  privesc_lib.py
+  validate-access-levels.py   # compara la tabla de niveles de acceso con la referencia de AWS
   data/own-patterns.json      # patrones propios de IAM Lens (se editan a mano)
   data/curation.json          # exclusiones con motivo
   reports/privesc-report.md   # qué entró, se plegó o se excluyó de cada fuente, y por qué
@@ -123,6 +124,23 @@ python3 scripts/build-data.py notices --policy-sentry "$S/policy_sentry" --pathf
 ```
 
 Para actualizar a datos más nuevos, usa un checkout de la rama principal de cada fuente en lugar de los commits fijados, y revisa el diff y `scripts/reports/privesc-report.md`: ahí está cada entrada de cada fuente y qué se hizo con ella.
+
+### Validar los niveles de acceso contra AWS
+
+`scripts/validate-access-levels.py` compara la tabla que usa Blast radius con la [referencia oficial de AWS](https://docs.aws.amazon.com/service-authorization/latest/reference/service-reference.html), que es pública y no requiere credenciales. No modifica nada: solo reporta.
+
+```bash
+python3 scripts/validate-access-levels.py                                # resumen en la terminal
+python3 scripts/validate-access-levels.py --report /tmp/validacion.md   # detalle en Markdown
+```
+
+Reporta tres cosas:
+
+- **Cobertura:** cuántas acciones que publica AWS no están en la tabla. Esas acciones aparecen como "Sin clasificar" en Blast radius. Cuando el número crece, conviene regenerar los datos.
+- **Coincidencia de nivel** en las acciones en común. Con PyYAML instalado, separa las diferencias que son correcciones deliberadas de Policy Sentry de las que conviene revisar.
+- **Permisos de las rutas de escalación** del Analizador que AWS clasifica distinto o ya no publica.
+
+AWS no publica un nivel único por acción, sino indicadores que pueden coincidir. El script toma el de mayor impacto: Permissions management, luego Tagging, Write, List y, si no hay ninguno, Read. Con `--cache <carpeta>` reutiliza las descargas entre ejecuciones. Sale con código 1 si alguna descarga falla, porque el resultado sería parcial.
 
 ## De dónde salen los datos
 
