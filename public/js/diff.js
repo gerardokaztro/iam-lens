@@ -63,10 +63,10 @@
     const errEl = document.getElementById("d-err"); errEl.style.display = "none";
     const rawA = document.getElementById("d-a").value.trim();
     const rawB = document.getElementById("d-b").value.trim();
-    if (!rawA || !rawB) { errEl.textContent = "Pegá las dos políticas (A y B) para comparar."; errEl.style.display = "block"; return; }
+    if (!rawA || !rawB) { errEl.textContent = "Pegá las dos políticas (A y B) para comparar."; errEl.style.display = "block"; document.getElementById("d-results").style.display = "none"; return; }
     let polA, polB;
-    try { polA = parseOrThrow(rawA); } catch(e){ errEl.textContent = "Política A inválida: " + e.message; errEl.style.display = "block"; return; }
-    try { polB = parseOrThrow(rawB); } catch(e){ errEl.textContent = "Política B inválida: " + e.message; errEl.style.display = "block"; return; }
+    try { polA = parseOrThrow(rawA); } catch(e){ errEl.textContent = "Política A inválida: " + e.message; errEl.style.display = "block"; document.getElementById("d-results").style.display = "none"; return; }
+    try { polB = parseOrThrow(rawB); } catch(e){ errEl.textContent = "Política B inválida: " + e.message; errEl.style.display = "block"; document.getElementById("d-results").style.display = "none"; return; }
     renderDiff(statementKeySet(polA), statementKeySet(polB));
   });
 })();

@@ -83,10 +83,10 @@
   document.getElementById("c-run").addEventListener("click", () => {
     const errEl = document.getElementById("c-err"); errEl.style.display = "none";
     const raw = document.getElementById("c-input").value.trim();
-    if (!raw) { errEl.textContent = "Pegá una política IAM en formato JSON."; errEl.style.display = "block"; return; }
+    if (!raw) { errEl.textContent = "Pegá una política IAM en formato JSON."; errEl.style.display = "block"; document.getElementById("c-results").style.display = "none"; return; }
     let policy;
     try { policy = parseOrThrow(raw); }
-    catch(e){ errEl.textContent = e.message.startsWith('No se') ? e.message : "JSON inválido: " + e.message; errEl.style.display = "block"; return; }
+    catch(e){ errEl.textContent = e.message.startsWith('No se') ? e.message : "JSON inválido: " + e.message; errEl.style.display = "block"; document.getElementById("c-results").style.display = "none"; return; }
     renderConditions(policy);
   });
 })();

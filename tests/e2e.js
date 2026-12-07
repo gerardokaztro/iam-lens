@@ -115,6 +115,16 @@ const getJSON = u => new Promise((res, rej) => {
 
   // --- las otras pestanas siguen funcionando
   check("diff y condiciones: ejemplos corren sin error", await ev("(() => { document.getElementById('d-example').click(); document.getElementById('d-run').click(); document.getElementById('c-example').click(); document.getElementById('c-run').click(); return document.getElementById('d-results').style.display==='block' && document.getElementById('c-results').style.display==='block'; })()"));
+  // Un error al re-ejecutar no debe dejar en pantalla los resultados de la política anterior.
+  const stale = await ev("(() => { const out = {}; const valid = JSON.stringify({Statement:[{Effect:'Allow',Action:'s3:GetObject',Resource:'*'}]});" +
+    "[['analyzer','a-input','a-analyze','a-results','a-err'],['blast','b-input','b-run','b-results','b-err'],['cond','c-input','c-run','c-results','c-err']].forEach(([tab,i,run,res,err]) => {" +
+    " document.querySelector('[data-tab='+tab+']').click(); document.getElementById(i).value = valid; document.getElementById(run).click();" +
+    " const shown = document.getElementById(res).style.display === 'block'; document.getElementById(i).value = '{ roto'; document.getElementById(run).click();" +
+    " out[tab] = shown && document.getElementById(err).style.display === 'block' && document.getElementById(res).style.display === 'none'; });" +
+    " document.querySelector('[data-tab=diff]').click(); document.getElementById('d-example').click(); document.getElementById('d-run').click();" +
+    " const shown = document.getElementById('d-results').style.display === 'block'; document.getElementById('d-b').value = '{ roto'; document.getElementById('d-run').click();" +
+    " out.diff = shown && document.getElementById('d-err').style.display === 'block' && document.getElementById('d-results').style.display === 'none'; return out; })()");
+  check("error al re-ejecutar oculta los resultados anteriores (4 pestañas)", Object.values(stale).length === 4 && Object.values(stale).every(Boolean), JSON.stringify(stale));
   const late = events.filter(e => e.method === "Runtime.exceptionThrown" || (e.method === "Runtime.consoleAPICalled" && e.params.type === "error"));
   check("sin excepciones durante el uso", late.length === 0, late.map(p => JSON.stringify(p.params).slice(0, 300)).join(" | "));
 
