@@ -54,8 +54,20 @@ Incluí en el PR los archivos generados (`public/js/data/privesc-patterns.js`, `
 ## Cambios en el código
 
 - El sitio es estático y sin dependencias. No agregues librerías, ni un paso de build, ni llamadas de red. La CSP usa `connect-src 'none'` y es una garantía de privacidad del proyecto.
-- Todo texto que venga de la política pegada debe pasar por `esc()` (en `public/js/shared.js`) antes de insertarse como HTML. Hoy `diff.js` y `conditions.js` no lo hacen: la CSP bloquea que se ejecute código inyectado, pero el HTML sí se inserta. Corregirlo es un buen primer aporte.
-- Probalo en el navegador con las cuatro pestañas antes de abrir el PR.
+- Todo texto que venga de la política pegada debe pasar por `esc()` (en `public/js/shared.js`) antes de insertarse como HTML. `tests/test-escape.js` lo verifica para Diff y Condiciones.
+- Corré los tests (abajo) y probalo en el navegador con las cuatro pestañas antes de abrir el PR.
+
+## Tests
+
+No hay dependencias que instalar. Hace falta Node.js 22 o superior:
+
+```bash
+for t in tests/test-*.js; do node "$t" || break; done
+```
+
+Para la prueba de punta a punta con un navegador real (`node tests/e2e.js`) hace falta Chrome o Chromium. Levanta su propio servidor sobre `public/`. Si no lo encuentra, indicalo con `CHROME=/ruta/al/binario`. Con `IAM_LENS_URL=https://...` prueba un sitio ya publicado.
+
+Si agregás un patrón o cambiás un comportamiento, sumá un test en `tests/`.
 
 ## Pull requests
 

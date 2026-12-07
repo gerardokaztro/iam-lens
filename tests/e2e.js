@@ -1,0 +1,126 @@
+// E2E con Chrome headless real via DevTools Protocol (WebSocket nativo de Node 22). Sin dependencias.
+const { spawn } = require("child_process");
+const http = require("http");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const CHROME = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(p => fs.existsSync(p));
+const PUBLIC = path.join(__dirname, "..", "public");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+// Sirve public/ en un puerto libre, salvo que IAM_LENS_URL apunte a un sitio ya publicado.
+const serve = () => new Promise(res => {
+  const srv = http.createServer((q, r) => {
+    const f = path.join(PUBLIC, path.normalize(decodeURIComponent(q.url.split("?")[0])).replace(/^(\.\.[\/\\])+/, ""));
+    fs.readFile(f.endsWith(path.sep) ? f + "index.html" : f, (e, b) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }); r.end(b); } });
+  }).listen(0, "127.0.0.1", () => res(srv));
+});
+const PORT = 9333;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const getJSON = u => new Promise((res, rej) => {
+  http.get(u, r => { let b = ""; r.on("data", d => b += d); r.on("end", () => { try { res(JSON.parse(b)); } catch (e) { rej(e); } }); }).on("error", rej);
+});
+
+(async () => {
+  if (!CHROME) throw new Error("No se encontró Chrome/Chromium: definí CHROME=/ruta/al/binario");
+  const srv = process.env.IAM_LENS_URL ? null : await serve();
+  const ORIGIN = srv ? "http://127.0.0.1:" + srv.address().port : process.env.IAM_LENS_URL.replace(/\/$/, "");
+  const SITE = ORIGIN + "/index.html";
+  const profile = fs.mkdtempSync(os.tmpdir() + "/iamlens-chrome-");
+  const chrome = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+    "--remote-debugging-port=" + PORT, "--user-data-dir=" + profile, "--window-size=1280,2000", "about:blank"], { stdio: "ignore" });
+  let targets;
+  for (let i = 0; i < 40; i++) {
+    try { targets = await getJSON("http://127.0.0.1:" + PORT + "/json"); if (targets.length) break; } catch (e) { /* aun no arranca */ }
+    await sleep(250);
+  }
+  if (!targets) { chrome.kill(); throw new Error("Chrome no arranco"); }
+  const page = targets.find(t => t.type === "page");
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise(r => ws.addEventListener("open", r));
+  let id = 0;
+  const pending = new Map();
+  const events = [];
+  ws.addEventListener("message", m => {
+    const d = JSON.parse(m.data);
+    if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } else events.push(d);
+  });
+  const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async expr => {
+    const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception || r.result.exceptionDetails));
+    return r.result.result.value;
+  };
+  await send("Runtime.enable"); await send("Log.enable"); await send("Page.enable"); await send("Network.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 2000, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: SITE });
+  await sleep(process.env.IAM_LENS_URL ? 8000 : 2500);
+
+  const out = { ok: [], fail: [] };
+  const check = (name, cond, extra) => (cond ? out.ok : out.fail).push(name + (extra && !cond ? " :: " + extra : ""));
+
+  // --- carga: sin errores de consola / CSP / red
+  const problems = events.filter(e =>
+    e.method === "Runtime.exceptionThrown" ||
+    (e.method === "Log.entryAdded" && ["error", "warning"].includes(e.params.entry.level)) ||
+    (e.method === "Runtime.consoleAPICalled" && e.params.type === "error") ||
+    e.method === "Network.loadingFailed");
+  check("carga sin errores de consola, CSP ni red", problems.length === 0, problems.map(p => JSON.stringify(p.params).slice(0, 300)).join(" | "));
+  check("datos embebidos presentes", await ev("!!(window.IAMLensData && IAMLensData.accessLevels && IAMLensData.privesc)"));
+  check("contador del subtitulo = patrones del dato", await ev("document.getElementById('a-count').textContent === String(IAMLensData.privesc.patterns.length)"));
+  const snap = await ev("document.getElementById('credits-snapshot').textContent");
+  check("footer: snapshots rellenados desde el dato", await ev("(() => { const t = document.getElementById('credits-snapshot').textContent, m = IAMLensData.accessLevels.meta; return t.includes('Policy Sentry ' + m.commitDate + ' (' + m.commit.slice(0,7) + ')') && IAMLensData.privesc.meta.sources.every(s => t.includes(s.date + ' (' + s.commit.slice(0,7) + ')')); })()"), snap);
+  check("footer: enlaces a las 4 fuentes + licencias", await ev("['salesforce/policy_sentry','pathfinding.cloud','gebalamariusz/cloud-audit','RhinoSecurityLabs/pacu','third-party-notices.html'].every(h => document.querySelector('#credits a[href*=\"'+h+'\"]'))"));
+  check("footer: enlaces externos con noopener y _blank", await ev("[...document.querySelectorAll('footer a[href^=http]')].every(a => /noopener/.test(a.rel) && a.target==='_blank')"));
+
+  const reqs = events.filter(e => e.method === "Network.requestWillBeSent").map(e => e.params.request.url);
+  const external = reqs.filter(u => !u.startsWith(ORIGIN + "/") && !u.startsWith("data:") && !u.startsWith("about:"));
+  check("cero peticiones fuera del propio origen (" + reqs.length + " en total)", external.length === 0, external.join(" , "));
+
+  // --- Blast radius: flujo real por la UI
+  const blast = policy => ev("(() => { document.querySelector('[data-tab=blast]').click(); document.getElementById('b-input').value=" + JSON.stringify(JSON.stringify(policy)) + "; document.getElementById('b-run').click(); return { err: document.getElementById('b-err').style.display==='block' ? document.getElementById('b-err').textContent : '', html: document.getElementById('b-results').innerText }; })()");
+  let r = await blast({ Statement: [{ Effect: "Allow", Action: ["iam:PassRole", "s3:GetObject", "ec2:CreateTags", "s3:Get*", "nope:Thing"], Resource: "*" }] });
+  check("blast: sin error", !r.err, r.err);
+  check("blast: PassRole = Permisos x1 y Tagging aparece", /Permisos ×1/.test(r.html) && /Tagging ×1/.test(r.html), r.html.replace(/\s+/g, " ").slice(0, 400));
+  check("blast: 'Sin clasificar' lista nope:thing", /Sin clasificar ×1/.test(r.html) && /nope:thing/.test(r.html), r.html.replace(/\s+/g, " ").slice(0, 400));
+  r = await blast({ Statement: [{ Effect: "Allow", Action: "*", Resource: "*" }] });
+  const M = await ev("IAMLensData.accessLevels.meta");
+  check("blast: Action * -> totales reales del dato", [M.actions, M.counts["Permissions management"], M.services].every(n => r.html.includes(String(n))), r.html.replace(/\s+/g, " ").slice(0, 300));
+
+  // --- Analizador: flujo real por la UI
+  const analyze = policy => ev("(() => { document.querySelector('[data-tab=analyzer]').click(); document.getElementById('a-input').value=" + JSON.stringify(JSON.stringify(policy)) + "; document.getElementById('a-analyze').click(); return { err: document.getElementById('a-err').style.display==='block' ? document.getElementById('a-err').textContent : '', text: document.getElementById('a-results').innerText, links: [...document.querySelectorAll('#a-list .src a')].map(a => a.href), pills: [...document.querySelectorAll('#a-list .finding .pill')].map(p => p.textContent), src: [...document.querySelectorAll('#a-list .src')].map(e => e.textContent) }; })()");
+  let a = await analyze({ Statement: [{ Effect: "Allow", Action: ["iam:PassRole", "ec2:RunInstances"], Resource: "*" }] });
+  check("analizador: ruta completa PassRole+RunInstances", /iam:PassRole \+ ec2:RunInstances/.test(a.text), a.text.replace(/\s+/g, " ").slice(0, 300));
+  check("analizador: severidad tomada de cloud-audit", /Severidad: cloud-audit/.test(a.text), a.text.replace(/\s+/g, " ").slice(0, 300));
+  check("analizador: enlaces de fuente a dominios esperados", a.links.length >= 3 && a.links.every(h => /^https:\/\/(pathfinding\.cloud\/paths\/aws\/|github\.com\/(gebalamariusz\/cloud-audit|RhinoSecurityLabs\/pacu)\/blob\/[0-9a-f]{40}\/)/.test(h)), a.links.join(" , "));
+  a = await analyze({ Statement: [{ Effect: "Allow", Action: ["iam:PassRole", "batch:SubmitJob"], Resource: "*" }] });
+  check("analizador: finding 'Sin severidad'", /Sin severidad/.test(a.text) && /ninguna fuente la define/.test(a.text), a.text.replace(/\s+/g, " ").slice(0, 300));
+  a = await analyze({ Statement: [{ Effect: "Allow", Action: "*", Resource: "*" }] });
+  check("analizador: Action * -> sin cascada de rutas", (a.text.match(/Statement: /g) || []).length === 1, a.text.replace(/\s+/g, " ").slice(0, 200));
+
+  a = await analyze({ Statement: [{ Effect: "Allow", Action: ["iam:CreateAccessKey"], Resource: "*" }] });
+  check("analizador: CreateAccessKey = Alto, severidad atribuida a cloud-audit", JSON.stringify(a.pills) === '["Alto"]' && /Severidad: cloud-audit/.test(a.src.join(" ")), JSON.stringify(a.pills) + " " + a.src.join(" | "));
+  a = await analyze({ Statement: [{ Effect: "Allow", Action: ["ec2:RunInstances"], Resource: "*" }] });
+  check("analizador: aviso parcial (sin PassRole) = criterio de IAM Lens", /Medio/.test(a.text) && /Severidad: criterio de IAM Lens/.test(a.text), a.text.replace(/\s+/g, " ").slice(0, 300));
+
+  // --- el texto pegado nunca se inserta como HTML
+  const PAY = '<u id="inj-marker">X</u><img src=x onerror="window.__pwn=1">';
+  const inj = await ev("(() => { const P = " + JSON.stringify(PAY) + "; const set = (id, v) => { document.getElementById(id).value = JSON.stringify(v); };" +
+    "document.querySelector('[data-tab=diff]').click(); set('d-a', { Statement: [{ Effect: 'Allow', Action: 's3:GetObject', Resource: '*' }] }); set('d-b', { Statement: [{ Effect: 'Allow', Action: ['s3:GetObject', P], Resource: '*' }] }); document.getElementById('d-run').click();" +
+    "const d = !!document.querySelector('#d-results #inj-marker, #d-results img');" +
+    "document.querySelector('[data-tab=cond]').click(); set('c-input', { Statement: [{ Effect: P, Action: P, Resource: P, Condition: { [P]: { [P]: P } } }] }); document.getElementById('c-run').click();" +
+    "const c = !!document.querySelector('#c-results #inj-marker, #c-results img');" +
+    "return { diff: d, cond: c, pwn: window.__pwn === 1, diffRendered: document.querySelectorAll('#d-results .diffline').length > 0, condText: document.getElementById('c-results').innerText.includes('<img') }; })()");
+  check("diff: HTML pegado se muestra como texto, no se inserta", inj.diffRendered && !inj.diff && !inj.pwn, JSON.stringify(inj));
+  check("condiciones: HTML pegado se muestra como texto, no se inserta", inj.condText && !inj.cond && !inj.pwn, JSON.stringify(inj));
+
+  // --- las otras pestanas siguen funcionando
+  check("diff y condiciones: ejemplos corren sin error", await ev("(() => { document.getElementById('d-example').click(); document.getElementById('d-run').click(); document.getElementById('c-example').click(); document.getElementById('c-run').click(); return document.getElementById('d-results').style.display==='block' && document.getElementById('c-results').style.display==='block'; })()"));
+  const late = events.filter(e => e.method === "Runtime.exceptionThrown" || (e.method === "Runtime.consoleAPICalled" && e.params.type === "error"));
+  check("sin excepciones durante el uso", late.length === 0, late.map(p => JSON.stringify(p.params).slice(0, 300)).join(" | "));
+
+  console.log("OK (" + out.ok.length + ")\n  " + out.ok.join("\n  "));
+  if (out.fail.length) console.log("\nFALLAS (" + out.fail.length + ")\n  " + out.fail.join("\n  "));
+  ws.close(); chrome.kill(); if (srv) srv.close();
+  try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* ignorar */ }
+  process.exit(out.fail.length ? 1 : 0);
+})().catch(e => { console.error("ERROR E2E:", e.message); process.exit(2); });

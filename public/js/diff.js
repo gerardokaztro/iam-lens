@@ -1,6 +1,6 @@
 // ================= TAB 2: DIFF =================
 (function(){
-  const { norm, expandActions, expandList, parseOrThrow } = window.IAMLens;
+  const { norm, expandActions, expandList, parseOrThrow, esc } = window.IAMLens;
 
   function statementKeySet(policy){
     // produce a set of "action|resource" pairs for Allow statements, plus raw action set
@@ -32,11 +32,11 @@
     } else {
       if (added.length) {
         html += `<div class="diffgroup"><h3>Ganados en B</h3>` +
-          added.map(x => `<div class="diffline added"><span class="sym">+</span><span>${x}</span></div>`).join("") + `</div>`;
+          added.map(x => `<div class="diffline added"><span class="sym">+</span><span>${esc(x)}</span></div>`).join("") + `</div>`;
       }
       if (removed.length) {
         html += `<div class="diffgroup"><h3>Perdidos respecto a A</h3>` +
-          removed.map(x => `<div class="diffline removed"><span class="sym">−</span><span>${x}</span></div>`).join("") + `</div>`;
+          removed.map(x => `<div class="diffline removed"><span class="sym">−</span><span>${esc(x)}</span></div>`).join("") + `</div>`;
       }
     }
     results.innerHTML = html;

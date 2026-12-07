@@ -60,6 +60,17 @@ grep -rnE "fetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStora
 
 La política de seguridad del navegador está en la etiqueta `<meta http-equiv="Content-Security-Policy">` de `public/index.html`.
 
+### Tests
+
+Sin dependencias; hace falta Node.js 22 o superior.
+
+```bash
+for t in tests/test-*.js; do node "$t" || break; done   # lógica y renderizado
+node tests/e2e.js                                        # navegador real (Chrome o Chromium)
+```
+
+El E2E levanta su propio servidor y comprueba, entre otras cosas, que no haya ningún pedido fuera del propio origen. Más detalles en [CONTRIBUTING.md](CONTRIBUTING.md#tests).
+
 ### Estructura
 
 ```
@@ -69,6 +80,7 @@ public/                       # lo único que se publica
   js/{shared,analyzer,diff,conditions,blast-radius,app,ui}.js
   js/data/access-levels.js    # nivel de acceso por acción IAM (generado)
   js/data/privesc-patterns.js # patrones de escalación (generado)
+tests/                        # pruebas de lógica, renderizado y navegador (no se publica)
 scripts/                      # generador de los datos (no se publica)
   build-data.py  privesc_lib.py
   data/own-patterns.json      # patrones propios de IAM Lens (se editan a mano)

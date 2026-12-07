@@ -1,6 +1,6 @@
 // ================= TAB 3: CONDITION EXPLAINER =================
 (function(){
-  const { expandList, parseOrThrow } = window.IAMLens;
+  const { expandList, parseOrThrow, esc } = window.IAMLens;
 
   const OP_PHRASES = {
     "stringequals": "es exactamente",
@@ -35,12 +35,12 @@
     const lines = [];
     Object.keys(condition).forEach(op => {
       const opKey = op.toLowerCase();
-      const phrase = OP_PHRASES[opKey] || `cumple el operador <b>${op}</b>`;
+      const phrase = OP_PHRASES[opKey] || `cumple el operador <b>${esc(op)}</b>`;
       const inner = condition[op];
       Object.keys(inner).forEach(key => {
-        const keyLabel = KEY_PHRASES[key.toLowerCase()] || `<b>${key}</b>`;
+        const keyLabel = KEY_PHRASES[key.toLowerCase()] || `<b>${esc(key)}</b>`;
         const vals = expandList(inner[key]);
-        const valStr = vals.map(v => `<b>${v}</b>`).join(" o ");
+        const valStr = vals.map(v => `<b>${esc(v)}</b>`).join(" o ");
         lines.push(`${keyLabel} <span class="op">${phrase}</span> ${valStr}`);
       });
     });
@@ -53,10 +53,10 @@
     let html = "";
     statements.forEach((stmt, idx) => {
       if (!stmt) return;
-      const actions = expandList(stmt.Action).join(", ") || "(sin action)";
-      const resources = expandList(stmt.Resource).join(", ") || "(sin resource)";
+      const actions = esc(expandList(stmt.Action).join(", ") || "(sin action)");
+      const resources = esc(expandList(stmt.Resource).join(", ") || "(sin resource)");
       const effect = stmt.Effect || "Allow";
-      html += `<div class="cond-card"><div class="stmthead">Statement ${idx} — ${effect} · ${actions} · ${resources}</div>`;
+      html += `<div class="cond-card"><div class="stmthead">Statement ${idx} — ${esc(effect)} · ${actions} · ${resources}</div>`;
       if (!stmt.Condition || Object.keys(stmt.Condition).length === 0) {
         html += `<div class="nocond">Sin bloque Condition — este permiso aplica siempre que el action/resource matcheen, sin restricciones adicionales.</div>`;
       } else {
