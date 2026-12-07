@@ -151,6 +151,38 @@ FIX_ES = {
 PF_URL = "https://pathfinding.cloud/paths/aws/%s"  # esquema verificado en docs/js/app.js de pathfinding.cloud
 
 
+OWN_PERM_RE = re.compile(r"^[a-z0-9][a-z0-9-]*:[a-z0-9*?][a-z0-9*?_.-]*$")
+
+
+def validate_own_patterns(own):
+    """Corta la generación si un patrón propio está mal formado, en vez de publicar uno que nunca dispara.
+
+    El analizador compara contra acciones normalizadas a minúscula: un permiso con mayúsculas en `paths`
+    no coincidiría con nada y no daría ningún error en el navegador.
+    """
+    errors, seen = [], set()
+    for i, p in enumerate(own):
+        where = "own-patterns.json[%d] (id=%r)" % (i, p.get("id"))
+        for key in ("id", "sev", "title", "desc", "fix", "paths"):
+            if not p.get(key):
+                errors.append("%s: falta el campo %r" % (where, key))
+        if p.get("id") in seen:
+            errors.append("%s: id repetido" % where)
+        seen.add(p.get("id"))
+        if p.get("sev") not in ("crit", "high", "med"):
+            errors.append("%s: sev debe ser crit, high o med (es %r)" % (where, p.get("sev")))
+        for j, path in enumerate(p.get("paths") or []):
+            if not isinstance(path, list) or not path:
+                errors.append("%s: paths[%d] debe ser una lista no vacía de permisos" % (where, j))
+                continue
+            for perm in path:
+                if not isinstance(perm, str) or not OWN_PERM_RE.match(perm):
+                    hint = " (usá %r)" % perm.lower() if isinstance(perm, str) and OWN_PERM_RE.match(perm.lower()) else ""
+                    errors.append("%s: permiso inválido %r en paths[%d]: debe ser servicio:accion en minúsculas%s" % (where, perm, j, hint))
+    if errors:
+        sys.exit("Patrones propios inválidos:\n  " + "\n  ".join(errors))
+
+
 def split_ref(ref):
     src, _, ident = ref.partition(":")
     return src, ident
@@ -162,6 +194,7 @@ def build_privesc(args):
 
     pf_dir, ca_dir, pacu_dir = Path(args.pathfinding), Path(args.cloud_audit), Path(args.pacu)
     own = json.loads((ROOT / "scripts/data/own-patterns.json").read_text(encoding="utf-8"))
+    validate_own_patterns(own)
     cur = json.loads((ROOT / "scripts/data/curation.json").read_text(encoding="utf-8"))
     excluded = {e["ref"]: e["reason"] for e in cur["exclude"]}
     hints = {k: v for k, v in cur["hints"].items() if not k.startswith("_")}

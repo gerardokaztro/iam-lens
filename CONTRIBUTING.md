@@ -36,7 +36,7 @@ Reglas:
 - `id`: único, en minúsculas y con guiones.
 - `sev`: `crit`, `high` o `med`.
 - `paths`: lista de caminos alternativos (**O**). Cada camino es una lista de permisos que se necesitan **todos juntos** (**Y**). El patrón dispara si algún camino queda completo.
-- **Los permisos van en minúsculas**: `iam:passrole`, no `iam:PassRole`. El analizador compara en minúsculas, así que un permiso con mayúsculas en `paths` nunca dispara, y no da ningún error.
+- **Los permisos van en minúsculas**: `iam:passrole`, no `iam:PassRole`. El analizador compara en minúsculas. `scripts/build-data.py privesc` valida cada patrón propio y corta con un error si un permiso tiene mayúsculas, si `sev` no es `crit`, `high` o `med`, o si falta un campo.
 - Citá la fuente en el PR (investigación, documentación de AWS, herramienta). Un patrón sin referencia es difícil de revisar.
 - No inventes severidades. Si no hay criterio para asignarla, explicá el motivo en el PR y elegí la más conservadora.
 - Escribí `title`, `desc` y `fix` en español, sin traducir de forma libre detalles que la fuente no dice.
