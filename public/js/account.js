@@ -157,6 +157,87 @@
     return routeBox(`Ruta: ${f.external ? "la cuenta " + f.external : "cualquier principal de AWS"} puede asumir el rol ${who.name}.`, [from, edge("puede asumir", "", f.conditions), target]);
   }
 
+  // ---------- "Qué haría un atacante": texto de IAM Lens armado con los nombres reales del archivo ----------
+  const DOES = {
+    "iam:createaccesskey": t => `crea access keys nuevas para ${t}`,
+    "iam:createloginprofile": t => `le crea una contraseña de consola a ${t}`,
+    "iam:updateloginprofile": t => `le cambia la contraseña de consola a ${t}`,
+    "iam:updateassumerolepolicy": t => `cambia la trust policy de ${t} para que la deje asumirlo`,
+    "iam:createpolicyversion": t => `crea una nueva versión de la política ${t} con permisos de administrador y la deja por defecto`,
+    "iam:setdefaultpolicyversion": t => `activa una versión anterior y más permisiva de la política ${t}`,
+    "iam:attachuserpolicy": t => `adjunta AdministratorAccess al usuario ${t}`,
+    "iam:attachrolepolicy": t => `adjunta AdministratorAccess al rol ${t}`,
+    "iam:attachgrouppolicy": t => `adjunta AdministratorAccess al grupo ${t}`,
+    "iam:putuserpolicy": t => `escribe una política inline con permisos de administrador en el usuario ${t}`,
+    "iam:putrolepolicy": t => `escribe una política inline con permisos de administrador en el rol ${t}`,
+    "iam:putgrouppolicy": t => `escribe una política inline con permisos de administrador en el grupo ${t}`,
+    "iam:addusertogroup": t => `se agrega al grupo ${t}`,
+  };
+  const c = x => `<code>${esc(x)}</code>`;
+  // Nombre legible del servicio a partir de su principal (lambda.amazonaws.com -> Lambda).
+  const SVC_NAME = { "lambda.amazonaws.com": "Lambda", "ec2.amazonaws.com": "EC2", "ecs-tasks.amazonaws.com": "ECS", "glue.amazonaws.com": "Glue",
+    "cloudformation.amazonaws.com": "CloudFormation", "sagemaker.amazonaws.com": "SageMaker", "codebuild.amazonaws.com": "CodeBuild",
+    "states.amazonaws.com": "Step Functions", "datapipeline.amazonaws.com": "Data Pipeline", "batch.amazonaws.com": "Batch",
+    "scheduler.amazonaws.com": "EventBridge Scheduler", "tasks.apprunner.amazonaws.com": "App Runner", "elasticmapreduce.amazonaws.com": "EMR",
+    "braket.amazonaws.com": "Braket", "cognito-identity.amazonaws.com": "Cognito Identity", "emr-serverless.amazonaws.com": "EMR Serverless",
+    "kinesisanalytics.amazonaws.com": "Managed Service for Apache Flink", "omics.amazonaws.com": "HealthOmics", "ssm.amazonaws.com": "Systems Manager" };
+  const svcName = list => (list || []).map(x => SVC_NAME[x] || x.replace(/\.amazonaws\.com$/, "")).filter((v, i, a) => a.indexOf(v) === i).join(" o ");
+  function scenario(who){
+    return who.type === "user"
+      ? `Si alguien obtiene las credenciales de ${c(who.name)} (por ejemplo, access keys filtradas en un repositorio, un log o un pipeline comprometido):`
+      : `Si alguien logra usar el rol ${c(who.name)} (por ejemplo, comprometiendo el servicio o la persona que lo asume):`;
+  }
+  function attackHtml(f, who){
+    let intro = scenario(who), steps = [], impact = "";
+    const others = list => list.length ? list.map(c).join(", ") : "";
+    if (f.kind === "pattern") {
+      const pv = pivotOf(f), r = pv && pv.res, top = r && r.total ? r.items[0] : null;
+      const nonPivot = f.perms.filter(p => p !== pv).map(p => p.perm);
+      if (pv && pv.perm === "iam:passrole") {
+        const svc = r.svc ? svcName(r.svc) : "el servicio";
+        steps.push("Escribe código propio que use los permisos del rol: por ejemplo, para crearse un usuario administrador con access keys.");
+        steps.push(`Con ${others(nonPivot)}, lo despliega y ejecuta en ${esc(svc)}. Con ${c("iam:PassRole")}, le asigna ${top ? "el rol " + c(top.name) : "un rol"}.`);
+        steps.push(`${esc(svc)} ejecuta ese código con las credenciales de ${top ? c(top.name) : "ese rol"}, no con las de ${c(who.name)}.`);
+        impact = !top ? `Hoy ningún rol confía en ${esc(svc)}: la ruta no llega a ningún lado, pero queda abierta si alguien crea uno.`
+          : top.admin ? `Termina con acceso de administrador a toda la cuenta, aunque ninguna política de ${c(who.name)} lo diga.`
+          : `Obtiene los permisos de ${c(top.name)}.`;
+      } else if (pv && (f.cat === "principal-access" || f.cat === "self-escalation" || DOES[pv.perm])) {
+        if (!top) {
+          steps.push(`Tiene ${c(pv.perm)}, pero hoy ningún recurso del archivo queda a su alcance.`);
+          impact = "La ruta existe en sus permisos, aunque hoy no alcanza a nadie.";
+        } else {
+          const tgt = top.self ? c(top.name) + " (sí misma)" : c(top.name);
+          const does = DOES[pv.perm] ? DOES[pv.perm](tgt) : `usa ${c(pv.perm)} sobre ${tgt}`;
+          steps.push(`Con ${c(pv.perm)}, ${does}.`);
+          if (nonPivot.length) steps.push(`Completa la ruta con ${others(nonPivot)}.`);
+          if (f.cat === "principal-access") steps.push(`Inicia sesión o usa la API como ${c(top.name)}, con todos sus permisos.`);
+          impact = top.admin ? "Termina con acceso de administrador a toda la cuenta."
+            : top.self ? `Se da a sí misma más permisos de los que tiene hoy.`
+            : `Obtiene los permisos de ${c(top.name)}${r.total > 1 ? ` (y puede hacer lo mismo con ${r.total - 1} más)` : ""}.`;
+        }
+      } else {
+        const first = f.perms[0].res;
+        const where = first.type ? c(first.service + ":" + first.type) : "un recurso";
+        steps.push(`Con ${others(f.perms.map(p => p.perm))}, modifica o ejecuta ${where} que ya existe y que corre con su propio rol.`);
+        steps.push("El código o la configuración que inyecta se ejecuta con los permisos de ese rol.");
+        impact = "Obtiene los permisos del rol que use ese recurso. El archivo de IAM no dice qué recursos existen ni qué rol usan: revísalos en la cuenta.";
+      }
+    } else if (f.kind === "lateral") {
+      f.edges.forEach(e => steps.push(`Asume el rol ${c(e.to)}${e.via === "explicit" ? ", porque su trust policy lo permite explícitamente" : ` con ${c("sts:AssumeRole")}${e.from ? " (de la " + esc(e.from) + ")" : ""}`}${e.cond ? ", si cumple las condiciones de la trust policy" : ""}.`));
+      impact = `Termina con acceso de administrador a toda la cuenta a través de ${c(f.hops[f.hops.length - 1])}, sin que ninguna de sus propias políticas le dé esos permisos.`;
+    } else {
+      intro = f.external
+        ? `Cualquier identidad de la cuenta externa ${c(f.external)} con permiso ${c("sts:AssumeRole")} sobre este rol puede hacer esto:`
+        : `Cualquier identidad de AWS, de cualquier cuenta, puede hacer esto:`;
+      steps.push(`Llama a ${c("sts:AssumeRole")} sobre ${c(who.name)} desde su propia cuenta${f.conditions ? ", si cumple las condiciones de la trust policy" : ""}.`);
+      impact = f.targetAdmin ? "Obtiene acceso de administrador a esta cuenta." : `Obtiene los permisos de ${c(who.name)}.`;
+    }
+    const pf = (f.src || []).find(x => x.indexOf("pf:") === 0 && x.indexOf("pf:category/") !== 0);
+    const link = pf && SRC.pf ? `<a href="${esc(SRC.pf.refUrl.replace("{id}", encodeURIComponent(pf.slice(3))))}" target="_blank" rel="noopener noreferrer">Ver la ruta y sus comandos en pathfinding.cloud</a>` : "";
+    return `<section class="atk" aria-label="Qué haría un atacante"><h4>Qué haría un atacante</h4><p>${intro}</p>
+      <ol>${steps.map(x => `<li>${x}</li>`).join("")}</ol><p class="atk-imp"><span class="atk-imp-l">Impacto:</span> ${impact}</p>${link ? `<p class="atk-link">${link}</p>` : ""}</section>`;
+  }
+
   function findingHtml(f, who){
     // El diagrama de la ruta ya muestra permisos, políticas y saltos como texto: no se repiten en una lista aparte.
     const text = LATERAL_TEXT[f.id];
@@ -164,7 +245,7 @@
     const fix = f.kind === "pattern" ? f.fix : text.fix;
     return `<div class="finding ${f.sev}">
       <div class="top"><span class="pill ${f.sev}">${SEV_LABEL[f.sev]}</span><span class="stmt">${esc(f.id)}</span></div>
-      <div class="title">${esc(title)}</div>${routeHtml(f, who)}${condNote(f)}
+      <div class="title">${esc(title)}</div>${routeHtml(f, who)}${attackHtml(f, who)}${condNote(f)}
       <div class="fix">Fix sugerido: ${esc(fix)}</div>${sourceLine(f)}</div>`;
   }
 

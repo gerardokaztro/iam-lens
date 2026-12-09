@@ -360,6 +360,15 @@ footer #credits{max-width:80ch;margin-left:auto;margin-right:auto}
   .st-ar::after{right:auto;top:auto;left:-5px;bottom:-7px;border-width:8px 6px 0 6px;border-color:var(--fg-subtle) transparent transparent transparent}
   .jy-out{margin-left:0}
 }
+.atk{margin:0 0 14px;padding:12px 14px 12px 16px;border-radius:12px;background:rgba(217,65,65,0.06);border:1px solid rgba(217,65,65,0.22);border-left:3px solid var(--crit)}
+.atk h4{margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:var(--crittext)}
+.atk p{margin:0 0 6px;font-size:13.5px;line-height:1.6;color:var(--fg-muted)}
+.atk ol{margin:0 0 8px;padding-left:20px;font-size:13.5px;line-height:1.6;color:var(--fg-muted)}
+.atk li{margin:2px 0}
+.atk code{font-size:12px}
+.atk-imp{color:#fff!important}
+.atk-imp-l{font-weight:700;color:var(--crittext)}
+.atk-link a{font-size:12.5px;color:var(--cyan)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* ---------- página de licencias ---------- */
 .legal{padding-top:44px}
