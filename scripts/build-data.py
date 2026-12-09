@@ -574,8 +574,9 @@ def build_notices(args):
             ("Proyecto", link("https://github.com/gebalamariusz/cloud-audit")),
             ("Archivo", "<code>src/cloud_audit/providers/aws/iam_analyzer.py</code> (ESCALATION_METHODS)"),
             ("Commit", "<code>%s</code> (%s)" % (e(src["ca"]["commit"]), e(src["ca"]["date"]))),
-            ("Uso", e("Conjuntos de permisos por método y severidad (%d métodos action-based leídos). Los 4 métodos AssumeRole:* son análisis de grafo "
-                      "de toda una cuenta y no se usan." % src["ca"]["catalog"])),
+            ("Uso", e("Conjuntos de permisos por método y severidad (%d métodos action-based leídos), en el analizador y el modo cuenta. "
+                      "Los 4 métodos AssumeRole:* de src/cloud_audit/providers/aws/iam_trust_graph.py (LATERAL_METHODS: nombre y severidad) "
+                      "se usan solo en el modo cuenta; la lógica de detección es una reimplementación propia, con diferencias documentadas en el README." % src["ca"]["catalog"])),
         ], "MIT", [("Texto de la licencia", lic("ca"))]),
         section("4. Pacu (módulo iam__privesc_scan)", [
             ("Proyecto", link("https://github.com/RhinoSecurityLabs/pacu")),

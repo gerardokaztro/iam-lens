@@ -1,6 +1,6 @@
 # IAM Lens
 
-Cuatro herramientas para revisar políticas IAM de AWS antes de aplicarlas. Todo corre en tu navegador: no hay backend, no se envía ni se guarda ninguna política.
+Herramientas para revisar políticas IAM de AWS antes de aplicarlas, y para revisar quién puede escalar privilegios en una cuenta completa. Todo corre en tu navegador: no hay backend, no se envía ni se guarda nada.
 
 Proyecto abierto para la **Comunidad de AWS LATAM**. Licencia MIT.
 
@@ -8,7 +8,7 @@ Proyecto abierto para la **Comunidad de AWS LATAM**. Licencia MIT.
 
 ## Qué hace
 
-Pega una política (o dos) en JSON y obtén el resultado al instante:
+Pega una política, compara dos o carga el inventario de IAM de una cuenta, y obtén el resultado al instante:
 
 | Herramienta | Qué te dice |
 |---|---|
@@ -16,6 +16,7 @@ Pega una política (o dos) en JSON y obtén el resultado al instante:
 | **Diff de políticas** | Compara una política A (actual) con una B (propuesta) y lista los permisos (acción × recurso) que se ganan o se pierden. Útil en PRs de IaC. |
 | **Explicador de condiciones** | Traduce los bloques `Condition` a lenguaje simple: "esto permite X solo si Y". |
 | **Blast radius** | Muestra qué servicios toca la política y con qué nivel de acceso: List, Read, Write, Permissions management o Tagging. |
+| **Modo cuenta** | Carga el inventario de IAM de una cuenta y muestra, por identidad, las rutas de escalación que se arman sumando todas sus políticas y asumiendo roles. Ver [Modo cuenta](#modo-cuenta). |
 
 ### Privacidad
 
@@ -25,12 +26,44 @@ La página tiene una Content Security Policy con `connect-src 'none'`, así que 
 
 El analizador es una ayuda de revisión, no un evaluador de IAM. Antes de apoyarte en un resultado, ten en cuenta que:
 
-- Evalúa la política pegada **de forma aislada**. Una identidad puede completar una ruta de escalación con permisos que vienen de otras políticas.
+- Las herramientas de políticas evalúan la política pegada **de forma aislada**. Una identidad puede completar una ruta de escalación con permisos que vienen de otras políticas: para eso está el [modo cuenta](#modo-cuenta).
 - **Ignora `Deny`**, `NotAction`, `Resource` y `Condition` al buscar rutas de escalación. Un `Allow` de `iam:CreatePolicyVersion` se marca aunque tenga una condición o un `Deny` aparte.
 - Una acción que no está en la tabla de Policy Sentry se muestra como "Sin clasificar" en Blast radius. No se le adivina un nivel.
 - Los niveles de acceso vienen de Policy Sentry porque da un nivel único por acción, se basa en la documentación de AWS y es reproducible (la tabla está fijada a un commit). En 27 acciones su nivel no coincide con el de la referencia oficial de AWS; en 13 de ellas AWS las considera de mayor impacto (por ejemplo, `organizations:AttachPolicy` figura como Write y AWS la trata como administración de permisos). `scripts/validate-access-levels.py` las lista una por una.
 - La severidad solo se asigna cuando una fuente la define para ese conjunto exacto de permisos. Si no, el hallazgo queda como "Sin severidad".
 - Los datos son una foto de un momento dado (las fechas y commits de cada fuente están en la [página de licencias](public/third-party-notices.html)). AWS agrega acciones nuevas todo el tiempo.
+
+### Modo cuenta
+
+Responde "en esta cuenta, ¿quién puede escalar privilegios y cómo?". Lee el inventario de IAM que exportas con tu CLI y, por cada usuario y rol:
+
+- **Junta sus permisos** de políticas inline, administradas y de sus grupos, y aplica los mismos patrones del analizador. Cada hallazgo muestra de qué política sale cada permiso.
+- **Sigue los roles que puede asumir**, hasta 4 saltos, y detecta los métodos laterales de cloud-audit: llegar a un rol administrador en un salto (`AssumeRole:Direct`) o varios (`AssumeRole:Chain`), roles que confían en `"*"` (`AssumeRole:WildcardTrust`) y roles que confían en la raíz de otra cuenta (`AssumeRole:CrossAccountRoot`).
+
+Genera el archivo con un rol de solo lectura (la política administrada `SecurityAudit` incluye el permiso necesario):
+
+```bash
+aws iam get-account-authorization-details --output json \
+  --query '{UserDetailList: UserDetailList, GroupDetailList: GroupDetailList, RoleDetailList: RoleDetailList, Policies: Policies[].{Arn: Arn, PolicyName: PolicyName, DefaultVersionId: DefaultVersionId, PolicyVersionList: PolicyVersionList[?IsDefaultVersion]}}' \
+  > cuenta.json
+```
+
+El `--query` deja solo la versión vigente de cada política administrada. En una cuenta de prueba con 26 roles, el export completo pesó 47 MB por las versiones históricas de las políticas de AWS; con el `--query`, 1,3 MB, con los mismos datos que usa el análisis. El modo cuenta también acepta el export completo.
+
+**Precauciones.** El archivo describe todos los permisos de tu cuenta: es información sensible aunque no contenga credenciales. IAM Lens lo procesa solo en el navegador, sin red ni almacenamiento, y la pestaña pide un reconocimiento explícito antes de habilitar la carga (no se guarda: se pide en cada visita). Aun así, tú eres responsable del archivo: genéralo preferentemente en una cuenta de pruebas, no lo compartas, bórralo al terminar y, para mayor seguridad, usa una [copia local](#cómo-correrlo-localmente) sin conexión a internet. Nunca cargues el archivo en un sitio que no puedas verificar. Para probar sin exportar nada, la pestaña trae una cuenta de ejemplo ficticia.
+
+**Qué no ve.** El archivo no incluye SCP de Organizations ni resource policies (S3, KMS, etc.), y las `Condition` no se evalúan: el resultado son **caminos posibles**, no confirmados. Si el camino pasa por una trust policy o un permiso con condiciones, el hallazgo lo avisa. Las sentencias con `NotAction` se omiten.
+
+**Diferencias deliberadas con cloud-audit**, que es la fuente de los métodos laterales:
+
+| Caso | cloud-audit | IAM Lens | Por qué |
+|---|---|---|---|
+| Trust policy que nombra a la identidad, en la misma cuenta | Exige `sts:AssumeRole` en sus políticas | No lo exige (para un rol, sí lo limita su permissions boundary) | Así lo documenta [pathfinding.cloud `sts-001`](https://pathfinding.cloud/paths/aws/sts-001) y la [evaluación de AWS](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html) para políticas de recurso en la misma cuenta |
+| `Resource` de `sts:AssumeRole` | Se ignora | Debe cubrir el ARN del rol destino | Evita reportar caminos a roles que la identidad no puede asumir |
+| `Deny` | Quita la acción | Solo los `Deny` incondicionales sobre `Resource: "*"` | Un `Deny` con condición o recurso acotado no prueba que la ruta esté cerrada |
+| Permissions boundary | Se ignora | Se aplica: el boundary también debe permitir cada acción | AWS evalúa la intersección de los dos; el archivo trae el boundary |
+
+Por eso los resultados pueden diferir de los de cloud-audit en esos casos. Los roles de servicio de AWS (`/aws-service-role/`) se omiten, igual que en cloud-audit.
 
 ## Cómo correrlo localmente
 
@@ -53,7 +86,7 @@ Abre http://localhost:8000. También funciona abriendo `public/index.html` direc
 
 ### Auditar el código
 
-Todo lo que se publica está en `public/`. Son unas 600 líneas de JavaScript propio, sin dependencias ni paso de build. Este comando no debería imprimir nada, porque el sitio no usa ninguna API de red ni de almacenamiento:
+Todo lo que se publica está en `public/`. Son unas 1.000 líneas de JavaScript propio, sin dependencias ni paso de build. Este comando no debería imprimir nada, porque el sitio no usa ninguna API de red ni de almacenamiento:
 
 ```bash
 grep -rnE "fetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|document\.cookie" public/js
@@ -79,8 +112,11 @@ public/                       # lo único que se publica
   index.html  styles.css
   third-party-notices.html    # licencias de las fuentes de datos (generado)
   js/{shared,analyzer,diff,conditions,blast-radius,app,ui}.js
+  js/account-engine.js        # modo cuenta: motor (sin DOM, se prueba en Node)
+  js/account.js               # modo cuenta: pantalla, aviso y carga del archivo
   js/data/access-levels.js    # nivel de acceso por acción IAM (generado)
-  js/data/privesc-patterns.js # patrones de escalación (generado)
+  js/data/privesc-patterns.js # patrones de escalación y métodos laterales (generado)
+  js/data/account-example.js  # cuenta de ejemplo ficticia para el modo cuenta (escrita a mano)
 tests/                        # pruebas de lógica, renderizado y navegador (no se publica)
 scripts/                      # generador de los datos (no se publica)
   build-data.py  privesc_lib.py
@@ -91,7 +127,7 @@ scripts/                      # generador de los datos (no se publica)
 amplify.jsonc                 # configuración de Amplify Gen 3 (solo hosting)
 ```
 
-Los archivos de `public/js/data/` y `public/third-party-notices.html` son **generados**: no se editan a mano.
+Los archivos de `public/js/data/` (salvo `account-example.js`) y `public/third-party-notices.html` son **generados**: no se editan a mano.
 
 ### Proponer o cambiar un patrón de escalación
 

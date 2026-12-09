@@ -253,7 +253,7 @@ This product includes software developed at Datadog (https://www.datadoghq.com/)
 <dt>Proyecto</dt><dd><a href="https://github.com/gebalamariusz/cloud-audit" rel="noopener noreferrer">https://github.com/gebalamariusz/cloud-audit</a></dd>
 <dt>Archivo</dt><dd><code>src/cloud_audit/providers/aws/iam_analyzer.py</code> (ESCALATION_METHODS)</dd>
 <dt>Commit</dt><dd><code>0207aa0a82bf217e3fe68fc5ebb69625d304032c</code> (2026-09-08)</dd>
-<dt>Uso</dt><dd>Conjuntos de permisos por método y severidad (60 métodos action-based leídos). Los 4 métodos AssumeRole:* son análisis de grafo de toda una cuenta y no se usan.</dd>
+<dt>Uso</dt><dd>Conjuntos de permisos por método y severidad (60 métodos action-based leídos), en el analizador y el modo cuenta. Los 4 métodos AssumeRole:* de src/cloud_audit/providers/aws/iam_trust_graph.py (LATERAL_METHODS: nombre y severidad) se usan solo en el modo cuenta; la lógica de detección es una reimplementación propia, con diferencias documentadas en el README.</dd>
 <dt>Licencia</dt><dd>MIT</dd>
 </dl>
 <h3>Texto de la licencia</h3><pre>MIT License

@@ -54,7 +54,9 @@ Incluye en el PR los archivos generados (`public/js/data/privesc-patterns.js`, `
 ## Cambios en el código
 
 - El sitio es estático y sin dependencias. No agregues librerías, ni un paso de build, ni llamadas de red. La CSP usa `connect-src 'none'` y es una garantía de privacidad del proyecto.
-- Todo texto que venga de la política pegada debe pasar por `esc()` (en `public/js/shared.js`) antes de insertarse como HTML. `tests/test-escape.js` lo verifica para Diff y Condiciones.
+- Todo texto que venga de la política pegada o del archivo del modo cuenta (nombres de usuarios, roles y políticas) debe pasar por `esc()` (en `public/js/shared.js`) antes de insertarse como HTML. `tests/test-escape.js` lo verifica para Diff y Condiciones, y `tests/e2e.js` para el modo cuenta.
+- El modo cuenta nunca guarda el archivo ni el reconocimiento del aviso: sin `localStorage`, `sessionStorage` ni cookies. Para probarlo usa la cuenta de ejemplo ficticia (`public/js/data/account-example.js`); no subas exports reales a issues, PRs ni pruebas.
+- La lógica del modo cuenta vive en `public/js/account-engine.js`, sin acceso al DOM. Sus casos están en `tests/test-account.js`, con cuentas ficticias.
 - Ejecuta los tests (abajo) y prueba el cambio en el navegador con las cuatro pestañas antes de abrir el PR.
 
 ## Tests
