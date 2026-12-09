@@ -248,7 +248,7 @@
         if (!fired.length) return;
         const src = [];
         fired.forEach(f => (f.path.src || []).forEach(s => { if (src.indexOf(s) === -1) src.push(s); }));
-        i.findings.push({ kind: "pattern", id: p.id, sev: p.sev, sevBy: p.sevBy, title: p.title, fix: p.fix, src,
+        i.findings.push({ kind: "pattern", id: p.id, sev: p.sev, sevBy: p.sevBy, title: p.title, fix: p.fix, src, cat: p.cat || null,
                           perms: fired[0].used.map(u => ({ perm: u.perm, from: u.grant.from })),
                           conditions: fired[0].used.some(u => u.grant.conditional) });
       });
@@ -261,7 +261,8 @@
       const def = lateralDef(chain.length === 1 ? "AssumeRole:Direct" : "AssumeRole:Chain");
       i.findings.push({ kind: "lateral", id: def.id, sev: def.sevAdmin, src: def.src,
                         hops: [i.name].concat(chain.map(e => byArn.get(e.to).name)),
-                        edges: chain.map(e => ({ to: byArn.get(e.to).name, via: e.via, from: e.grant ? e.grant.from : null })),
+                        edges: chain.map(e => ({ to: byArn.get(e.to).name, via: e.via, from: e.grant ? e.grant.from : null,
+                                                 cond: !!(e.cond || (e.grant && e.grant.conditional)), admin: byArn.get(e.to).admin })),
                         conditions: chain.some(e => e.cond) || chain.some(e => e.grant && e.grant.conditional) });
     });
 

@@ -24,7 +24,6 @@
     "AssumeRole:CrossAccountRoot": { title: "Una cuenta externa puede asumir este rol",
       fix: "Confiar en roles concretos de la cuenta externa en vez de su raíz y exigir sts:ExternalId cuando corresponda." },
   };
-  const VIA = { explicit: "su trust policy nombra a la identidad", account: "confía en toda la cuenta", wildcard: "confía en cualquiera (\"*\")" };
 
   function setAck(on){
     ack.checked = on;
@@ -62,22 +61,61 @@
   }
   const condNote = f => f.conditions ? `<div class="acc-cond">Hay condiciones en el camino: IAM Lens no las evalúa. Verifica si se cumplen.</div>` : "";
 
-  function findingHtml(f){
-    let title, body = "", fix;
+  // ---------- diagrama de la ruta ----------
+  // Resultado de un patrón según su categoría de pathfinding.cloud (definiciones de su SCHEMA.md).
+  const OUTCOME = {
+    "self-escalation": "Más permisos para sí misma",
+    "principal-access": "Acceso como otra identidad",
+    "new-passrole": "Ejecuta con un rol más privilegiado",
+    "existing-passrole": "Controla un recurso que corre con un rol privilegiado",
+  };
+  const TYPE = { user: "Usuario", role: "Rol" };
+  const node = (kind, label, name, extra = "", cls = "") =>
+    `<li class="rn rn-${kind}${cls}"><span class="rn-k">${esc(label)}</span><span class="rn-n">${name}</span>${extra}</li>`;
+  const edge = (label, sub, cond) =>
+    `<li class="re${cond ? " cond" : ""}"><span class="re-t"><span class="re-l">${esc(label)}</span>${sub ? `<span class="re-s">${esc(sub)}</span>` : ""}${cond ? '<span class="re-c">con condiciones</span>' : ""}</span><span class="ar" aria-hidden="true"></span></li>`;
+  const routeBox = (summary, items) =>
+    `<figure class="route"><figcaption class="sr-only">${esc(summary)}</figcaption><ol class="route-flow">${items.join("")}</ol></figure>`;
+
+  function routeHtml(f, who){
+    const me = node(who.type, TYPE[who.type] || "Identidad", esc(who.name), "", " rn-me");
     if (f.kind === "pattern") {
-      title = f.title; fix = f.fix;
-      body = `<ul class="acc-perms">${f.perms.map(p => `<li><code>${esc(p.perm)}</code> <span>de ${esc(p.from)}</span></li>`).join("")}</ul>`;
-    } else if (f.kind === "lateral") {
-      title = LATERAL_TEXT[f.id].title; fix = LATERAL_TEXT[f.id].fix;
-      body = `<div class="acc-hops">${f.hops.map(h => `<code>${esc(h)}</code>`).join('<span aria-hidden="true">→</span><span class="sr-only">asume</span>')}</div>` +
-        `<ul class="acc-perms">${f.edges.map(e => `<li><code>${esc(e.to)}</code> <span>${esc(VIA[e.via])}${e.from ? esc(" · sts:AssumeRole de " + e.from) : ""}</span></li>`).join("")}</ul>`;
-    } else {
-      title = LATERAL_TEXT[f.id].title + (f.targetAdmin ? " (y es administrador)" : ""); fix = LATERAL_TEXT[f.id].fix;
-      if (f.external) body = `<div class="desc">Cuenta externa: <code>${esc(f.external)}</code></div>`;
+      const bySrc = new Map();
+      f.perms.forEach(p => { if (!bySrc.has(p.from)) bySrc.set(p.from, []); bySrc.get(p.from).push(p.perm); });
+      const pols = Array.from(bySrc.entries()).map(([from, perms]) =>
+        `<span class="rn-src"><span class="rn-src-n">${esc(from)}</span>${perms.map(x => `<code>${esc(x)}</code>`).join("")}</span>`).join("");
+      const outcome = OUTCOME[f.cat] || "Posible escalación de privilegios";
+      return routeBox(`Ruta: ${bySrc.size} política(s) le dan permisos a ${who.name}, que puede ejecutar ${f.perms.map(p => p.perm).join(" + ")} y obtiene: ${outcome}.`, [
+        node("pol", bySrc.size === 1 ? "Política" : "Políticas", "", pols),
+        edge("le dan permisos a", "", false),
+        me,
+        edge("puede ejecutar", f.perms.map(p => p.perm).join(" + "), f.conditions),
+        node("out", "Resultado", esc(outcome), "", " rn-" + f.sev),
+      ]);
     }
+    if (f.kind === "lateral") {
+      const items = [me];
+      f.edges.forEach(e => {
+        const label = e.via === "explicit" ? "trust policy la nombra" : "sts:AssumeRole";
+        const sub = e.via === "explicit" ? "" : (e.from ? "de " + e.from + " · " : "") + (e.via === "account" ? "el rol confía en la cuenta" : "el rol confía en «*»");
+        items.push(edge(label, sub, e.cond));
+        items.push(node("role", e.admin ? "Rol administrador" : "Rol", esc(e.to), e.admin ? '<span class="rn-badge">Acceso total</span>' : "", e.admin ? " rn-admin" : ""));
+      });
+      return routeBox(`Ruta: ${f.hops.join(" asume ")}. El último rol tiene acceso de administrador.`, items);
+    }
+    const from = f.external ? node("ext", "Cuenta externa", esc(f.external)) : node("ext", "Cualquiera", "«*» cualquier principal de AWS");
+    const target = node("role", f.targetAdmin ? "Rol administrador" : "Rol", esc(who.name), f.targetAdmin ? '<span class="rn-badge">Acceso total</span>' : "", f.targetAdmin ? " rn-admin" : " rn-me");
+    return routeBox(`Ruta: ${f.external ? "la cuenta " + f.external : "cualquier principal de AWS"} puede asumir el rol ${who.name}.`, [from, edge("puede asumir", "", f.conditions), target]);
+  }
+
+  function findingHtml(f, who){
+    // El diagrama de la ruta ya muestra permisos, políticas y saltos como texto: no se repiten en una lista aparte.
+    const text = LATERAL_TEXT[f.id];
+    const title = f.kind === "pattern" ? f.title : text.title + (f.kind === "trust" && f.targetAdmin ? " (y es administrador)" : "");
+    const fix = f.kind === "pattern" ? f.fix : text.fix;
     return `<div class="finding ${f.sev}">
       <div class="top"><span class="pill ${f.sev}">${SEV_LABEL[f.sev]}</span><span class="stmt">${esc(f.id)}</span></div>
-      <div class="title">${esc(title)}</div>${body}${condNote(f)}
+      <div class="title">${esc(title)}</div>${routeHtml(f, who)}${condNote(f)}
       <div class="fix">Fix sugerido: ${esc(fix)}</div>${sourceLine(f)}</div>`;
   }
 
@@ -105,7 +143,7 @@
       html += withF.map(i => `<section class="acc-id" data-name="${esc(i.name.toLowerCase())}">
           <h3><span class="pill list">${i.type === "user" ? "Usuario" : "Rol"}</span> ${esc(i.name)}
             <span class="acc-count">${i.findings.length} hallazgo${i.findings.length === 1 ? "" : "s"}</span></h3>
-          <div class="acc-arn">${esc(i.arn)}</div>${i.findings.map(findingHtml).join("")}</section>`).join("");
+          <div class="acc-arn">${esc(i.arn)}</div>${i.findings.map(f => findingHtml(f, i)).join("")}</section>`).join("");
       html += `</div><div class="empty-ok" id="acc-none" hidden>Ninguna identidad con rutas coincide con la búsqueda.</div>`;
     } else {
       html += `<div class="empty-ok">✅ No se detectaron rutas de escalación en las identidades de esta cuenta.</div>`;

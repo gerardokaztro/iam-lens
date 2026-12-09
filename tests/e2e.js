@@ -157,6 +157,12 @@ const getJSON = u => new Promise((res, rej) => {
   check("cuenta: la cuenta de ejemplo muestra ruta repartida, Direct, Chain, Wildcard y cuenta externa",
     /dev-ci/.test(at) && /grupo developers/.test(at) && /Puede asumir un rol administrador/.test(at) && /encadenando roles/.test(at) &&
     /Cualquier principal de AWS/.test(at) && /cuenta externa puede asumir/.test(at) && /Ya tienen acceso total \(3\)/.test(at), at.replace(/\s+/g, " ").slice(0, 400));
+  // Diagrama de la ruta en cada hallazgo.
+  const routes = await ev("(() => { const ids = [...document.querySelectorAll('#acc-results .acc-id')]; const pick = n => ids.find(s => s.dataset.name === n); const nodes = s => [...s.querySelectorAll('.route .rn')].map(n => n.querySelector('.rn-n').textContent); return { allHave: [...document.querySelectorAll('#acc-results .finding')].every(f => f.querySelector('.route .route-flow .rn')), chain: nodes(pick('soporte')), chainAdminLast: pick('soporte').querySelector('.route .rn:last-child').classList.contains('rn-admin'), devOutcome: pick('dev-ci').querySelector('.route .rn-out .rn-n').textContent, devPolicies: pick('dev-ci').querySelectorAll('.route .rn-src').length, condEdge: !!pick('guardia').querySelector('.route .re.cond'), ext: nodes(pick('integracion-socio')) }; })()");
+  check("cuenta: cada hallazgo trae el diagrama de su ruta", routes.allHave, JSON.stringify(routes));
+  check("cuenta: diagrama de cadena soporte -> ops-lectura -> deploy-pipeline (admin)", JSON.stringify(routes.chain) === '["soporte","ops-lectura","deploy-pipeline"]' && routes.chainAdminLast, JSON.stringify(routes.chain));
+  check("cuenta: diagrama de patrón con 2 políticas origen y resultado según categoría de pathfinding.cloud", routes.devPolicies === 2 && routes.devOutcome === "Ejecuta con un rol más privilegiado", JSON.stringify([routes.devPolicies, routes.devOutcome]));
+  check("cuenta: salto con condiciones marcado en el diagrama; cuenta externa como origen", routes.condEdge && JSON.stringify(routes.ext) === '["222222222222","integracion-socio"]', JSON.stringify([routes.condEdge, routes.ext]));
   const shown = await ev("(() => { const q = document.getElementById('acc-q'); q.value = 'soporte'; q.dispatchEvent(new Event('input')); return [...document.querySelectorAll('.acc-id')].filter(s => !s.hidden).map(s => s.dataset.name); })()");
   check("cuenta: el buscador filtra por identidad", JSON.stringify(shown) === '["soporte"]', JSON.stringify(shown));
   const hostileName = "<img src=x onerror=alert(1)>";

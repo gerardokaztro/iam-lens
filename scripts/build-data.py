@@ -352,6 +352,11 @@ def build_privesc(args):
             elif rel:
                 report["sevdiff"].append((p["id"], ", ".join(sorted(e["id"] for e in rel)), p["sev"], "/".join(sorted(sevs)), "exactas y variantes"))
         entry = {"id": p["id"], "origin": "own", "sev": p["sev"], "sevBy": sev_by, "title": p["title"], "desc": p["desc"], "fix": p["fix"], "paths": paths}
+        # Categoría de pathfinding.cloud: solo si todas las rutas de esa fuente citadas por el patrón coinciden en una.
+        pf_cats = set(x["category"] for it in paths for r in (it["src"] if isinstance(it["src"], list) else [])
+                      if r.startswith("pf:") and not r.startswith("pf:category/") for x in pf if x["id"] == r[3:])
+        if len(pf_cats) == 1 and p["id"] not in hints and p["id"] not in blocks:
+            entry["cat"] = pf_cats.pop()
         patterns.append(entry)
         own_ids.add(p["id"])
 
