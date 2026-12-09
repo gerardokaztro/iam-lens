@@ -12,7 +12,7 @@
   }
   function parseOrThrow(raw){
     const policy = JSON.parse(raw);
-    if (!policy.Statement) throw new Error('No se encontró un campo "Statement" — pegá el documento de política completo.');
+    if (!policy.Statement) throw new Error('No se encontró un campo "Statement" — pega el documento de política completo.');
     return policy;
   }
   // Comodines IAM: "*" = cualquier secuencia (incluso vacía), "?" = exactamente un carácter.

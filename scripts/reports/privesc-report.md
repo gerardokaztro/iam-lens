@@ -350,9 +350,9 @@ Toda entrada leída aparece exactamente una vez. pathfinding.cloud: 91, cloud-au
 
 ### cloud-audit: categoría 9 (laterales, grafo de trust de la cuenta)
 
-No evaluables desde una política pegada: requieren las trust policies de todos los roles de la cuenta.
+No evaluables desde una política pegada: requieren las trust policies de todos los roles de la cuenta. El modo cuenta los usa.
 
-- `ca:AssumeRole:Direct`: no incluida (análisis de grafo de cuenta)
-- `ca:AssumeRole:Chain`: no incluida (análisis de grafo de cuenta)
-- `ca:AssumeRole:WildcardTrust`: no incluida (análisis de grafo de cuenta)
-- `ca:AssumeRole:CrossAccountRoot`: no incluida (análisis de grafo de cuenta)
+- `ca:AssumeRole:Direct`: usado solo en el modo cuenta (análisis de grafo de cuenta)
+- `ca:AssumeRole:Chain`: usado solo en el modo cuenta (análisis de grafo de cuenta)
+- `ca:AssumeRole:WildcardTrust`: usado solo en el modo cuenta (análisis de grafo de cuenta)
+- `ca:AssumeRole:CrossAccountRoot`: usado solo en el modo cuenta (análisis de grafo de cuenta)

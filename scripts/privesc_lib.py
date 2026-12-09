@@ -103,3 +103,17 @@ def read_cloud_audit_lateral(repo_dir):
         if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "LATERAL_METHODS":
             return [k.value for k in node.value.keys]
     raise SystemExit("No se encontró LATERAL_METHODS en %s" % path)
+
+
+def read_cloud_audit_lateral_defs(repo_dir):
+    """LATERAL_METHODS de cloud-audit con su severidad base y descripción, sin ejecutar su código."""
+    path = Path(repo_dir) / "src/cloud_audit/providers/aws/iam_trust_graph.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "LATERAL_METHODS":
+            out = []
+            for k, v in zip(node.value.keys, node.value.values):
+                kw = {a.arg: a.value for a in v.keywords}
+                out.append({"id": k.value, "base_severity": kw["base_severity"].attr, "description": kw["description"].value})
+            return out
+    raise SystemExit("No se encontró LATERAL_METHODS en %s" % path)

@@ -183,6 +183,36 @@ def validate_own_patterns(own):
         sys.exit("Patrones propios inválidos:\n  " + "\n  ".join(errors))
 
 
+# Métodos laterales de cloud-audit (modo cuenta). La severidad base sale de LATERAL_METHODS; la regla
+# "crítica si el rol destino es admin, alta si no" para WildcardTrust y CrossAccountRoot está en el código de
+# cloud-audit (_detect_wildcard_trust y _detect_cross_account_root en iam_trust_graph.py) y se fija aquí.
+# Si cloud-audit cambia sus severidades base, la generación se detiene para revisar la regla.
+LATERAL_RULES = {
+    "AssumeRole:Direct":           {"base": "CRITICAL", "sevAdmin": "crit", "sevOther": None, "pf": ["sts-001"]},
+    "AssumeRole:Chain":            {"base": "CRITICAL", "sevAdmin": "crit", "sevOther": None, "pf": ["sts-001"]},
+    "AssumeRole:WildcardTrust":    {"base": "CRITICAL", "sevAdmin": "crit", "sevOther": "high", "pf": []},
+    "AssumeRole:CrossAccountRoot": {"base": "HIGH",     "sevAdmin": "crit", "sevOther": "high", "pf": []},
+}
+
+
+def build_lateral(lib, ca_dir, pf_all):
+    defs = lib.read_cloud_audit_lateral_defs(ca_dir)
+    if sorted(d["id"] for d in defs) != sorted(LATERAL_RULES):
+        sys.exit("cloud-audit cambió sus métodos laterales: %s" % [d["id"] for d in defs])
+    pf_ids = set(e["id"] for e in pf_all)
+    out = []
+    for d in defs:
+        rule = LATERAL_RULES[d["id"]]
+        if d["base_severity"] != rule["base"]:
+            sys.exit("cloud-audit cambió la severidad base de %s: %s (se esperaba %s)" % (d["id"], d["base_severity"], rule["base"]))
+        for pid in rule["pf"]:
+            if pid not in pf_ids:
+                sys.exit("El camino %s de pathfinding.cloud ya no existe" % pid)
+        out.append({"id": d["id"], "sevAdmin": rule["sevAdmin"], "sevOther": rule["sevOther"],
+                    "src": ["ca:" + d["id"]] + ["pf:" + x for x in rule["pf"]]})
+    return out
+
+
 def split_ref(ref):
     src, _, ident = ref.partition(":")
     return src, ident
@@ -434,7 +464,8 @@ def build_privesc(args):
         "sev: crit|high|med = severidad; na = ninguna fuente la define para ese conjunto exacto (no se adivina).",
     ]
     out = OUT_DIR / "privesc-patterns.js"
-    size = write_js(out, "privesc", {"meta": meta, "patterns": patterns}, header)
+    lateral_out = build_lateral(lib, ca_dir, pf_all)
+    size = write_js(out, "privesc", {"meta": meta, "patterns": patterns, "lateral": lateral_out}, header)
     print("privesc: %d patrones (%d propios + %d de fuentes) -> %s (%.0f KB)" % (len(patterns), len(own_ids), len(patterns) - len(own_ids), out.relative_to(ROOT), size / 1024))
     for s in sources:
         print("  %-26s %3d patrones lo citan (catálogo leído: %d)" % (s["name"], s["patterns"], s["catalog"]))
@@ -481,8 +512,8 @@ def write_report(path, report, meta, patterns):
     for key, title in (("pf", "pathfinding.cloud"), ("ca", "cloud-audit"), ("pacu", "Pacu")):
         L += ["### " + title, ""] + ["- `%s`: %s" % (ref, d["map"][ref]) for ref, _n in sorted(d[key])] + [""]
     L += ["### cloud-audit: categoría 9 (laterales, grafo de trust de la cuenta)", "",
-          "No evaluables desde una política pegada: requieren las trust policies de todos los roles de la cuenta.", ""]
-    L += ["- `ca:%s`: no incluida (análisis de grafo de cuenta)" % n for n in d["lateral"]]
+          "No evaluables desde una política pegada: requieren las trust policies de todos los roles de la cuenta. El modo cuenta los usa.", ""]
+    L += ["- `ca:%s`: usado solo en el modo cuenta (análisis de grafo de cuenta)" % n for n in d["lateral"]]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(L) + "\n", encoding="utf-8")
     print("reporte ->", path)
