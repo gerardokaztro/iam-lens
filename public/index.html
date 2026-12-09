@@ -19,7 +19,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="IAM Lens: Herramientas IAM, sin backend">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=e206eecd3e">
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
@@ -214,10 +214,19 @@
         <li>Para mayor seguridad, usa una <a href="https://github.com/gerardokaztro/iam-lens#c%C3%B3mo-correrlo-localmente" target="_blank" rel="noopener noreferrer">copia local de IAM Lens</a> sin conexión a internet.</li>
         <li>Nunca cargues este archivo en un sitio que no puedas verificar.</li>
       </ul>
-      <p class="acc-cmd-l">Comando recomendado (deja solo las versiones vigentes de cada política y reduce mucho el tamaño):</p>
-      <pre class="acc-cmd"><code>aws iam get-account-authorization-details --output json \
-  --query '{UserDetailList: UserDetailList, GroupDetailList: GroupDetailList, RoleDetailList: RoleDetailList, Policies: Policies[].{Arn: Arn, PolicyName: PolicyName, DefaultVersionId: DefaultVersionId, PolicyVersionList: PolicyVersionList[?IsDefaultVersion]}}' \
-  > cuenta.json</code></pre>
+      <p class="acc-cmd-l" id="acc-cmd-l">Comando recomendado. Deja solo la versión vigente de cada política, así el archivo pesa mucho menos:</p>
+      <div class="acc-cmd" role="group" aria-labelledby="acc-cmd-l">
+        <div class="acc-cmd-bar"><span>Terminal</span><button class="acc-copy" id="acc-copy" type="button" aria-describedby="acc-cmd-l"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="acc-copy-t">Copiar</span></button></div>
+        <pre><code id="acc-cmd-code">aws iam get-account-authorization-details --output json --query '{
+    UserDetailList: UserDetailList,
+    GroupDetailList: GroupDetailList,
+    RoleDetailList: RoleDetailList,
+    Policies: Policies[].{
+      Arn: Arn, PolicyName: PolicyName, DefaultVersionId: DefaultVersionId,
+      PolicyVersionList: PolicyVersionList[?IsDefaultVersion]
+    }
+  }' &gt; cuenta.json</code></pre>
+      </div>
       <label class="acc-check"><input type="checkbox" id="acc-ack"> <span>Entiendo que el archivo describe todos los permisos de mi cuenta y que soy responsable de él.</span></label>
     </section>
     <div class="card acc-load locked" id="acc-load">
@@ -246,18 +255,18 @@
       · <a href="third-party-notices.html">Licencias y créditos</a></p>
   </footer>
 </div>
-<script src="js/shared.js"></script>
-<script src="js/data/access-levels.js"></script>
-<script src="js/data/privesc-patterns.js"></script>
-<script src="js/analyzer.js"></script>
-<script src="js/diff.js"></script>
-<script src="js/conditions.js"></script>
-<script src="js/blast-radius.js"></script>
-<script src="js/data/account-example.js"></script>
-<script src="js/account-engine.js"></script>
-<script src="js/account.js"></script>
-<script src="js/app.js"></script>
-<script src="js/ui.js"></script>
+<script src="js/shared.js?v=8b2eab67d2"></script>
+<script src="js/data/access-levels.js?v=8cb0cf82b8"></script>
+<script src="js/data/privesc-patterns.js?v=ed9d1b48ce"></script>
+<script src="js/analyzer.js?v=3fada98b4e"></script>
+<script src="js/diff.js?v=32cc5193bd"></script>
+<script src="js/conditions.js?v=d61e50e6a2"></script>
+<script src="js/blast-radius.js?v=0233c40451"></script>
+<script src="js/data/account-example.js?v=b99c703169"></script>
+<script src="js/account-engine.js?v=0653068ddf"></script>
+<script src="js/account.js?v=558b933e7a"></script>
+<script src="js/app.js?v=6c9b2d8da7"></script>
+<script src="js/ui.js?v=a88e6e7a6b"></script>
 <noscript><p class="noscript">Esta herramienta necesita JavaScript habilitado para analizar políticas. No se envía ningún dato.</p></noscript>
 </body>
 </html>

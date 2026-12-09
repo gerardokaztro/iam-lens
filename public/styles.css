@@ -252,8 +252,13 @@ footer #credits{max-width:80ch;margin-left:auto;margin-right:auto}
 .acc-gate ul{margin:8px 0 14px;padding-left:20px}
 .acc-gate a{color:var(--cyan)}
 .acc-cmd-l{margin:12px 0 6px;font-size:13px!important}
-.acc-cmd{margin:0 0 16px;padding:12px 14px;background:rgba(0,0,0,0.35);border:1px solid var(--border);border-radius:10px;font:12px/1.6 var(--mono);color:var(--fg-muted);white-space:pre-wrap;overflow-wrap:anywhere}
-.acc-cmd code{background:none;border:0;padding:0;border-radius:0;font:inherit;color:inherit}
+.acc-cmd{margin:0 0 16px;border:1px solid var(--border);border-radius:12px;background:rgba(0,0,0,0.4);overflow:hidden;max-width:100%}
+.acc-cmd-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 8px 7px 14px;border-bottom:1px solid var(--border-subtle);background:rgba(255,255,255,0.03);font:12px var(--mono);color:var(--fg-subtle)}
+.acc-copy{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,0.05);color:var(--fg-muted);font:600 12px inherit;cursor:pointer}
+.acc-copy:hover{color:#fff;border-color:rgba(255,255,255,0.24)}
+.acc-copy.done{color:var(--oktext);border-color:var(--okborder);background:var(--okbg)}
+.acc-cmd pre{margin:0;padding:14px 16px;overflow-x:auto;white-space:pre;font:12.5px/1.7 var(--mono);color:var(--fg-muted);tab-size:2}
+.acc-cmd code{background:none;border:0;padding:0;border-radius:0;font:inherit;color:#E6EDF7}
 .acc-check{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid var(--border);cursor:pointer;font-size:14px;font-weight:600;color:#fff;line-height:1.5}
 .acc-check input{width:18px;height:18px;margin-top:2px;flex:none;accent-color:var(--orange)}
 .acc-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px 10px 16px;border-radius:12px;background:var(--medbg);border:1px solid var(--medborder);color:var(--medtext);font-size:13.5px}

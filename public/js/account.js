@@ -153,5 +153,30 @@
     analyze(JSON.stringify(window.IAMLensData.accountExample), "Cuenta de ejemplo (ficticia)");
   });
   clearBtn.addEventListener("click", reset);
+
+  // Copiar el comando: API del portapapeles y, si no está disponible (por ejemplo en file://), selección + execCommand.
+  const copyBtn = $("acc-copy"), copyT = $("acc-copy-t"), code = $("acc-cmd-code");
+  if (copyBtn && code) {
+    let timer = null;
+    const done = (ok) => {
+      copyT.textContent = ok ? "Copiado" : "Selecciónalo y copia";
+      copyBtn.classList.toggle("done", ok);
+      clearTimeout(timer);
+      timer = setTimeout(() => { copyT.textContent = "Copiar"; copyBtn.classList.remove("done"); }, 2000);
+    };
+    const fallback = () => {
+      const range = document.createRange(); range.selectNodeContents(code);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      if (ok) sel.removeAllRanges();
+      done(ok);
+    };
+    copyBtn.addEventListener("click", () => {
+      const text = code.textContent;
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => done(true), fallback);
+      else fallback();
+    });
+  }
   setAck(false);
 })();

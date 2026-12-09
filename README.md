@@ -43,9 +43,15 @@ Responde "en esta cuenta, ¿quién puede escalar privilegios y cómo?". Lee el i
 Genera el archivo con un rol de solo lectura (la política administrada `SecurityAudit` incluye el permiso necesario):
 
 ```bash
-aws iam get-account-authorization-details --output json \
-  --query '{UserDetailList: UserDetailList, GroupDetailList: GroupDetailList, RoleDetailList: RoleDetailList, Policies: Policies[].{Arn: Arn, PolicyName: PolicyName, DefaultVersionId: DefaultVersionId, PolicyVersionList: PolicyVersionList[?IsDefaultVersion]}}' \
-  > cuenta.json
+aws iam get-account-authorization-details --output json --query '{
+    UserDetailList: UserDetailList,
+    GroupDetailList: GroupDetailList,
+    RoleDetailList: RoleDetailList,
+    Policies: Policies[].{
+      Arn: Arn, PolicyName: PolicyName, DefaultVersionId: DefaultVersionId,
+      PolicyVersionList: PolicyVersionList[?IsDefaultVersion]
+    }
+  }' > cuenta.json
 ```
 
 El `--query` deja solo la versión vigente de cada política administrada. En una cuenta de prueba con 26 roles, el export completo pesó 47 MB por las versiones históricas de las políticas de AWS; con el `--query`, 1,3 MB, con los mismos datos que usa el análisis. El modo cuenta también acepta el export completo.
@@ -121,6 +127,7 @@ tests/                        # pruebas de lógica, renderizado y navegador (no 
 scripts/                      # generador de los datos (no se publica)
   build-data.py  privesc_lib.py
   validate-access-levels.py   # compara la tabla de niveles de acceso con la referencia de AWS
+  stamp-assets.py             # agrega ?v=<hash> a los scripts y estilos de los HTML (correr antes de publicar)
   data/own-patterns.json      # patrones propios de IAM Lens (se editan a mano)
   data/curation.json          # exclusiones con motivo
   reports/privesc-report.md   # qué entró, se plegó o se excluyó de cada fuente, y por qué
@@ -196,6 +203,8 @@ aws amplifygen3 create --name <tu-nombre>  # el nombre forma parte de la URL
 aws amplifygen3 deploy                     # preview
 aws amplifygen3 deploy -e production
 ```
+
+Antes de publicar, corre `python3 scripts/stamp-assets.py`: agrega a cada script y estilo un `?v=` con el hash de su contenido. El CDN guarda los archivos hasta un año, y sin esa versión un navegador puede mezclar archivos de dos versiones distintas. `tests/test-assets.js` falla si alguna versión quedó desactualizada.
 
 `amplify.jsonc` ya indica que no hay build y que solo se publica `public/`. Cualquier hosting de archivos estáticos sirve igual. Si usas otro, conserva los encabezados de seguridad, en especial la CSP.
 

@@ -130,6 +130,23 @@ const getJSON = u => new Promise((res, rej) => {
   await ev("document.querySelector('[data-tab=account]').click()");
   let st = await accState();
   check("cuenta: al entrar solo se ve el aviso; carga y ejemplo deshabilitados", st.gate && !st.strip && !st.ack && st.fileOff && st.exOff, JSON.stringify(st));
+  // El comando se ve como código, no desborda el aviso (ni en móvil) y se copia completo.
+  const cmdWant = "aws iam get-account-authorization-details --output json --query '{\n    UserDetailList: UserDetailList,";
+  const cmdInfo = async () => ev("(() => { const g = document.getElementById('acc-gate'), pre = document.querySelector('#acc-gate .acc-cmd pre'); return { code: document.getElementById('acc-cmd-code').textContent, inPre: !!pre, gateOverflow: g.scrollWidth - g.clientWidth, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, copy: !!document.getElementById('acc-copy') }; })()");
+  let ci = await cmdInfo();
+  check("cuenta: el comando está en un bloque de código con botón Copiar y no desborda el aviso", ci.inPre && ci.copy && ci.code.startsWith(cmdWant) && ci.code.endsWith("}' > cuenta.json") && ci.gateOverflow <= 0, JSON.stringify(ci).slice(0, 300));
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 1400, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  ci = await cmdInfo();
+  check("cuenta: en móvil (390 px) el comando no desborda la página ni el aviso", ci.gateOverflow <= 0 && ci.pageOverflow <= 0, JSON.stringify({ g: ci.gateOverflow, p: ci.pageOverflow }));
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 2000, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // el portapapeles exige una página con foco
+  await send("Browser.grantPermissions", { origin: ORIGIN, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+  await ev("document.getElementById('acc-copy').click()");
+  await sleep(300);
+  const copied = await ev("(async () => { let clip = null; try { clip = await navigator.clipboard.readText(); } catch (e) { clip = 'ERR:' + e.name; } return { label: document.getElementById('acc-copy-t').textContent, clip }; })()");
+  check("cuenta: Copiar pone en el portapapeles el comando exacto", copied.label === "Copiado" && copied.clip === ci.code, JSON.stringify(copied).slice(0, 200));
+  check("todos los scripts y estilos propios se piden con ?v=<hash> (evita mezclar versiones en caché)", await ev("[...document.querySelectorAll('script[src], link[rel=stylesheet]')].every(e => /\\?v=[0-9a-f]{10}$/.test(e.getAttribute('src') || e.getAttribute('href')))"));
   await ev("(() => { const c = document.getElementById('acc-ack'); c.click(); })()");
   st = await accState();
   check("cuenta: al marcar la casilla, el aviso se reduce a la franja y se habilita la carga", !st.gate && st.strip && st.ack && !st.fileOff && !st.exOff, JSON.stringify(st));
