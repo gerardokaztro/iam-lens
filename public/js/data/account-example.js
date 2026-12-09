@@ -31,6 +31,9 @@
       { UserName: "guardia", Arn: arn("user", "guardia"), Path: "/", GroupList: [],
         UserPolicyList: [{ PolicyName: "guardia-emergencia", PolicyDocument: doc(allow("sts:AssumeRole", arn("role", "ops-admin"))) }],
         AttachedManagedPolicies: [] },
+      { UserName: "rrhh-altas", Arn: arn("user", "rrhh-altas"), Path: "/", GroupList: [],
+        UserPolicyList: [{ PolicyName: "altas-de-usuarios", PolicyDocument: doc(allow(["iam:CreateAccessKey", "iam:CreateLoginProfile"], arn("user", "*"))) }],
+        AttachedManagedPolicies: [] },
       { UserName: "auditor", Arn: arn("user", "auditor"), Path: "/", GroupList: [],
         UserPolicyList: [], AttachedManagedPolicies: [{ PolicyName: "auditoria-lectura", PolicyArn: arn("policy", "auditoria-lectura") }],
         PermissionsBoundary: { PermissionsBoundaryType: "Policy", PermissionsBoundaryArn: arn("policy", "limite-lectura") } }
@@ -50,6 +53,7 @@
         RolePolicyList: [{ PolicyName: "lectura-reportes", PolicyDocument: doc(allow(["s3:GetObject", "s3:ListBucket"], ["arn:aws:s3:::reportes", "arn:aws:s3:::reportes/*"])) }] }),
       role("legacy-abierto", trust("*"), {
         RolePolicyList: [{ PolicyName: "lectura-general", PolicyDocument: doc(allow("ec2:Describe*")) }] }),
+      role("lambda-admin-legacy", trust({ Service: "lambda.amazonaws.com" }), { AttachedManagedPolicies: admin }),
       role("lambda-ejecucion", trust({ Service: "lambda.amazonaws.com" }), {
         RolePolicyList: [{ PolicyName: "logs", PolicyDocument: doc(allow(["logs:CreateLogStream", "logs:PutLogEvents"])) }] }),
       role("AWSServiceRoleForSupport", trust({ Service: "support.amazonaws.com" }), { Path: "/aws-service-role/support.amazonaws.com/" })

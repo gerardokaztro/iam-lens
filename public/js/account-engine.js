@@ -95,6 +95,9 @@
         inlinePolicies(model, out, g.GroupPolicyList, prefix);
         attachedPolicies(model, out, g.AttachedManagedPolicies, prefix);
       });
+    } else if (type === "group") {
+      inlinePolicies(model, out, entity.GroupPolicyList, "");
+      attachedPolicies(model, out, entity.AttachedManagedPolicies, "");
     } else {
       inlinePolicies(model, out, entity.RolePolicyList, "");
       attachedPolicies(model, out, entity.AttachedManagedPolicies, "");
@@ -130,6 +133,11 @@
     return id.grants.find(g => actionMatches(g.action, perm) && g.resources.some(r => resourceMatches(r, arn))) || null;
   }
 
+  function grantsFor(id, perm){
+    if (isDenied(id, perm) || !boundaryAllows(id, perm)) return [];
+    return id.grants.filter(g => actionMatches(g.action, perm));
+  }
+
   // Admin: AdministratorAccess o "Action: *" sobre "Resource: *" (definición de cloud-audit), sin Deny de "*"
   // y con un boundary que también permita "*".
   function isAdmin(id){
@@ -139,7 +147,7 @@
     return !id.boundary || id.boundary.allows.some(a => a === "*" || a === "*:*");
   }
 
-  window.IAMLens.accountEngine = { parseAccount, buildIdentity, grantFor, grantForResource, isAdmin, isDenied,
+  window.IAMLens.accountEngine = { parseAccount, buildIdentity, grantFor, grantsFor, grantForResource, isAdmin, isDenied,
                                     boundaryAllows, decodeDoc, statementsOf, accountIdOf, resourceMatches, asList, MAX_HOPS };
 })();
 
@@ -159,12 +167,13 @@
 
   // Trust policy -> quién puede asumir el rol. Solo Allow con alguna forma de sts:AssumeRole (incluye sts:* y *).
   function parseTrust(role){
-    const t = { explicit: new Map(), roots: new Map(), wildcard: null };
+    const t = { explicit: new Map(), roots: new Map(), wildcard: null, services: new Set() };
     E.statementsOf(role.AssumeRolePolicyDocument).forEach(st => {
       if (st.Effect !== "Allow") return;
       if (!E.asList(st.Action).some(a => actionMatches(String(a).toLowerCase(), ASSUME))) return;
       const cond = st.Condition !== undefined;
       const add = (map, key) => map.set(key, map.get(key) || cond);
+      if (st.Principal && typeof st.Principal === "object") E.asList(st.Principal.Service).forEach(x => t.services.add(String(x)));
       const principals = st.Principal === "*" ? ["*"] : E.asList(st.Principal && st.Principal.AWS);
       principals.map(String).forEach(p => {
         if (p === "*") { t.wildcard = { cond: (t.wildcard && t.wildcard.cond) || cond }; return; }
@@ -235,6 +244,44 @@
       return null;
     }
 
+    // Inventario de recursos de IAM que trae el archivo (para saber qué queda al alcance de cada paso).
+    const RES = ((window.IAMLensData && window.IAMLensData.privesc) || {}).res || {};
+    const groupIds = new Map(); model.groups.forEach((g, name) => groupIds.set(name, E.buildIdentity(model, g, "group")));
+    const attachedTo = new Map(); // ARN de política propia -> nombres de quienes la tienen
+    const noteAttach = (list, who) => E.asList(list).forEach(a => { if (a && a.PolicyArn) { if (!attachedTo.has(a.PolicyArn)) attachedTo.set(a.PolicyArn, []); attachedTo.get(a.PolicyArn).push(who); } });
+    model.users.forEach(u => noteAttach(u.AttachedManagedPolicies, u.UserName));
+    roles.forEach(r => noteAttach(r.AttachedManagedPolicies, r.RoleName));
+    model.groups.forEach((g, name) => noteAttach(g.AttachedManagedPolicies, "grupo " + name));
+    const INV = {
+      role: roles.map(r => ({ name: r.RoleName, arn: r.Arn, admin: byArn.get(r.Arn).admin, services: trusts.get(r.Arn).services })),
+      user: model.users.map(u => ({ name: u.UserName, arn: u.Arn, admin: byArn.get(u.Arn).admin, groups: E.asList(u.GroupList) })),
+      group: Array.from(model.groups.values()).filter(g => g.Arn).map(g => ({ name: g.GroupName, arn: g.Arn, admin: E.isAdmin(groupIds.get(g.GroupName)) })),
+      policy: Array.from(model.policies.entries()).filter(([a]) => a.indexOf(":iam::aws:policy/") === -1)
+        .map(([a, p]) => ({ name: p.name, arn: a, admin: false, attachedTo: attachedTo.get(a) || [] })),
+    };
+    const MAX_ITEMS = 20;
+    // ¿Qué recursos alcanza este paso? Recursos de IAM: los del archivo que cubre el Resource de los grants.
+    // Con iam:PassRole y `svc` (de pathfinding.cloud), solo los roles que confían en ese servicio.
+    // Otros servicios (Lambda, EC2…): el archivo no los trae; se informa el tipo y el alcance del Resource.
+    function targetsFor(id, perm, path){
+      const info = RES[perm];
+      const grants = E.grantsFor(id, perm);
+      const patterns = Array.from(new Set([].concat.apply([], grants.map(g => g.resources))));
+      const all = patterns.some(p => p === "*" || /:(role|user|group|policy)\/\*$/.test(p) || /^arn:aws[a-z-]*:[a-z0-9-]+:[^:]*:[^:]*:\*$/.test(p));
+      if (!info) return { type: null, iam: false, all, patterns: patterns.slice(0, 3) };
+      const inv = INV[info.type];
+      if (!inv || perm.split(":")[0] !== "iam") return { type: info.type, service: perm.split(":")[0], iam: false, all, patterns: patterns.slice(0, 3) };
+      let items = inv.filter(x => patterns.some(p => E.resourceMatches(p, x.arn)));
+      const svc = perm === "iam:passrole" && path.svc ? path.svc : null;
+      if (svc) items = items.filter(r => svc.some(sv => r.services.has(sv)));
+      const myGroups = id.type === "user" ? (INV.user.find(u => u.arn === id.arn) || { groups: [] }).groups : [];
+      items = items.map(x => Object.assign({}, x, { self: x.arn === id.arn || (info.type === "group" && myGroups.indexOf(x.name) !== -1) ||
+        (info.type === "policy" && x.attachedTo.some(w => w === id.name || myGroups.some(g => w === "grupo " + g))) }));
+      items.sort((a, b) => (b.admin - a.admin) || (b.self - a.self) || a.name.localeCompare(b.name));
+      return { type: info.type, service: "iam", iam: true, all, svc, total: items.length, admins: items.filter(x => x.admin).length,
+               items: items.slice(0, MAX_ITEMS).map(x => ({ name: x.name, arn: x.arn, admin: x.admin, self: x.self, attachedTo: x.attachedTo })) };
+    }
+
     // 1) Rutas de los patrones, con los permisos sumados de todas las políticas de la identidad.
     const PATTERNS = ((window.IAMLensData && window.IAMLensData.privesc) || { patterns: [] }).patterns
       .filter(p => p.id !== "passrole" && !p.paths.some(path => path.sup)); // los avisos de media ruta no aplican aquí
@@ -249,7 +296,8 @@
         const src = [];
         fired.forEach(f => (f.path.src || []).forEach(s => { if (src.indexOf(s) === -1) src.push(s); }));
         i.findings.push({ kind: "pattern", id: p.id, sev: p.sev, sevBy: p.sevBy, title: p.title, fix: p.fix, src, cat: p.cat || null,
-                          perms: fired[0].used.map(u => ({ perm: u.perm, from: u.grant.from })),
+                          perms: fired[0].used.map(u => ({ perm: u.perm, from: u.grant.from, res: targetsFor(i, u.perm, fired[0].path) })),
+                          svc: fired[0].path.svc || null,
                           conditions: fired[0].used.some(u => u.grant.conditional) });
       });
     });

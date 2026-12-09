@@ -38,6 +38,7 @@ El analizador es una ayuda de revisión, no un evaluador de IAM. Antes de apoyar
 Responde "en esta cuenta, ¿quién puede escalar privilegios y cómo?". Lee el inventario de IAM que exportas con tu CLI y, por cada usuario y rol:
 
 - **Junta sus permisos** de políticas inline, administradas y de sus grupos, y aplica los mismos patrones del analizador. Cada hallazgo muestra de qué política sale cada permiso.
+- **Muestra el recorrido completo de cada ruta**: cada permiso con la política de la que sale y los recursos concretos que alcanza. Con `iam:PassRole`, lista los roles de la cuenta que el `Resource` cubre y que confían en el servicio de la ruta (según los prerrequisitos de pathfinding.cloud), y marca los que tienen acceso total; el resultado nombra el rol, por ejemplo "`dev-ci` ejecuta código con los permisos de `lambda-admin-legacy` (administrador)". En acciones sobre usuarios, roles, grupos o políticas lista los recursos del archivo que quedan al alcance (el tipo de recurso de cada acción sale de Policy Sentry). Los recursos de otros servicios (funciones Lambda, instancias EC2…) no vienen en el archivo: se indica el tipo y el alcance del permiso.
 - **Sigue los roles que puede asumir**, hasta 4 saltos, y detecta los métodos laterales de cloud-audit: llegar a un rol administrador en un salto (`AssumeRole:Direct`) o varios (`AssumeRole:Chain`), roles que confían en `"*"` (`AssumeRole:WildcardTrust`) y roles que confían en la raíz de otra cuenta (`AssumeRole:CrossAccountRoot`).
 
 Genera el archivo con un rol de solo lectura (la política administrada `SecurityAudit` incluye el permiso necesario):
@@ -163,7 +164,7 @@ fetch_at "$S/cloud-audit"   https://github.com/gebalamariusz/cloud-audit.git    
 fetch_at "$S/pacu"          https://github.com/RhinoSecurityLabs/pacu.git       7dd34aa0856b2a964763a70be9dc9d78abc08a81
 
 python3 scripts/build-data.py access-levels --policy-sentry "$S/policy_sentry"
-python3 scripts/build-data.py privesc --pathfinding "$S/pathfinding" --cloud-audit "$S/cloud-audit" --pacu "$S/pacu"
+python3 scripts/build-data.py privesc --pathfinding "$S/pathfinding" --cloud-audit "$S/cloud-audit" --pacu "$S/pacu" --policy-sentry "$S/policy_sentry"
 python3 scripts/build-data.py notices --policy-sentry "$S/policy_sentry" --pathfinding "$S/pathfinding" --cloud-audit "$S/cloud-audit" --pacu "$S/pacu"
 ```
 

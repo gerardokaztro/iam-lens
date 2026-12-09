@@ -195,6 +195,42 @@ LATERAL_RULES = {
 }
 
 
+def annotate_paths(patterns, pf_all):
+    """En los caminos con iam:PassRole, `svc` = servicios en los que debe confiar el rol que se pasa.
+
+    Sale de los prerrequisitos de las rutas de pathfinding.cloud que el camino cita. Si no hay ninguno, no se agrega.
+    """
+    pf_svc = {e["id"]: e["svc"] for e in pf_all}
+    for p in patterns:
+        for it in p["paths"]:
+            if "iam:passrole" not in it["req"]:
+                continue
+            svc = sorted(set(x for r in (it["src"] if isinstance(it["src"], list) else [])
+                             if r.startswith("pf:") and not r.startswith("pf:category/") for x in pf_svc.get(r[3:], [])))
+            if svc:
+                it["svc"] = svc
+
+
+def action_resources(policy_sentry_dir, patterns):
+    """Tipo de recurso (y formato de ARN) sobre el que actúa cada permiso usado por los patrones, según Policy Sentry.
+
+    Solo el tipo requerido. Si una acción no tiene uno único, no se incluye y el modo cuenta no lista recursos para ella.
+    """
+    db = json.loads((Path(policy_sentry_dir) / "policy_sentry/shared/data/iam-definition.json").read_text(encoding="utf-8"))
+    perms = sorted(set(perm for p in patterns for it in p["paths"] for perm in it["req"] if "*" not in perm and "?" not in perm))
+    out = {}
+    for perm in perms:
+        svc, name = perm.split(":", 1)
+        s = db.get(svc)
+        real = s and s["privileges_lower_name"].get(name)
+        if not real:
+            continue
+        req = [k for k, v in s["privileges"][real]["resource_types"].items() if v["required"]]
+        if len(req) == 1 and req[0] in s["resources"]:
+            out[perm] = {"type": req[0], "arn": s["resources"][req[0]]["arn"]}
+    return out
+
+
 def build_lateral(lib, ca_dir, pf_all):
     defs = lib.read_cloud_audit_lateral_defs(ca_dir)
     if sorted(d["id"] for d in defs) != sorted(LATERAL_RULES):
@@ -470,7 +506,9 @@ def build_privesc(args):
     ]
     out = OUT_DIR / "privesc-patterns.js"
     lateral_out = build_lateral(lib, ca_dir, pf_all)
-    size = write_js(out, "privesc", {"meta": meta, "patterns": patterns, "lateral": lateral_out}, header)
+    annotate_paths(patterns, pf_all)
+    res_out = action_resources(Path(args.policy_sentry), patterns)
+    size = write_js(out, "privesc", {"meta": meta, "patterns": patterns, "lateral": lateral_out, "res": res_out}, header)
     print("privesc: %d patrones (%d propios + %d de fuentes) -> %s (%.0f KB)" % (len(patterns), len(own_ids), len(patterns) - len(own_ids), out.relative_to(ROOT), size / 1024))
     for s in sources:
         print("  %-26s %3d patrones lo citan (catálogo leído: %d)" % (s["name"], s["patterns"], s["catalog"]))
@@ -562,7 +600,8 @@ def build_notices(args):
             ("Archivo", "<code>policy_sentry/shared/data/iam-definition.json</code>"),
             ("Commit", "<code>%s</code> (%s)" % (e(al["commit"]), e(al["commitDate"]))),
             ("Uso", e("Nivel de acceso (List, Read, Write, Permissions management, Tagging) de %d acciones IAM de %d servicios, "
-                      "en public/js/data/access-levels.js (solo nombre en minúscula y nivel; sin descripciones)." % (al["actions"], al["services"]))),
+                      "en public/js/data/access-levels.js (solo nombre en minúscula y nivel; sin descripciones). Además, el tipo de recurso y el formato de ARN "
+                      "de cada acción usada por los patrones, en public/js/data/privesc-patterns.js, para el modo cuenta." % (al["actions"], al["services"]))),
             ("Origen", e("Policy Sentry compila esa base desde la documentación de AWS «Actions, resources, and condition keys for AWS services» ") +
                        link("https://docs.aws.amazon.com/service-authorization/latest/reference/") +
                        e(" y aplica sus correcciones de access-level-overrides.yml, ya incluidas en el archivo usado.")),
@@ -572,7 +611,8 @@ def build_notices(args):
             ("Archivos", "<code>data/paths/aws/**/*.yaml</code>"),
             ("Commit", "<code>%s</code> (%s)" % (e(src["pf"]["commit"]), e(src["pf"]["date"]))),
             ("Uso", e("Conjuntos de permisos requeridos, categoría e ID de cada camino de escalación AWS (%d leídos), en public/js/data/privesc-patterns.js. "
-                      "Los textos en español son de IAM Lens; cada hallazgo enlaza a la página del camino." % src["pf"]["catalog"])),
+                      "Los textos en español son de IAM Lens; cada hallazgo enlaza a la página del camino. De los prerrequisitos de cada camino se toman "
+                      "los servicios en los que debe confiar el rol (por ejemplo lambda.amazonaws.com), para el modo cuenta." % src["pf"]["catalog"])),
             ("Cambios", e("Datos transformados y re-empaquetados (YAML a JavaScript); caminos plegados o excluidos según scripts/reports/privesc-report.md.")),
         ], "Apache License 2.0", [("NOTICE del proyecto", lic("pf", "NOTICE")), ("Texto de la licencia", lic("pf"))]),
         section("3. cloud-audit", [
@@ -643,6 +683,7 @@ def main():
     p_pe.add_argument("--pathfinding", required=True, help="checkout de DataDog/pathfinding.cloud")
     p_pe.add_argument("--cloud-audit", required=True, help="checkout de gebalamariusz/cloud-audit")
     p_pe.add_argument("--pacu", required=True, help="checkout de RhinoSecurityLabs/pacu (basta con pacu/modules/iam__privesc_scan)")
+    p_pe.add_argument("--policy-sentry", required=True, help="checkout de salesforce/policy_sentry (tipo de recurso de cada acción)")
     p_pe.add_argument("--report", default=str(ROOT / "scripts/reports/privesc-report.md"))
     p_no = sub.add_parser("notices", help="genera public/THIRD-PARTY-NOTICES.txt (requiere haber generado los datos antes)")
     for flag, helptext in (("--policy-sentry", "salesforce/policy_sentry"), ("--pathfinding", "DataDog/pathfinding.cloud"),

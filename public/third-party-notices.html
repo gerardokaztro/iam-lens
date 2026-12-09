@@ -7,7 +7,7 @@
 <title>Licencias y avisos de terceros | IAM Lens</title>
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=16d8cb48ea">
+<link rel="stylesheet" href="styles.css?v=72bd7a3f3a">
 </head>
 <body>
 <div class="wrap legal">
@@ -19,7 +19,7 @@
 <dt>Proyecto</dt><dd><a href="https://github.com/salesforce/policy_sentry" rel="noopener noreferrer">https://github.com/salesforce/policy_sentry</a></dd>
 <dt>Archivo</dt><dd><code>policy_sentry/shared/data/iam-definition.json</code></dd>
 <dt>Commit</dt><dd><code>2575f2b873e1c1f0fb604a448dee392f39ad74ad</code> (2026-11-10)</dd>
-<dt>Uso</dt><dd>Nivel de acceso (List, Read, Write, Permissions management, Tagging) de 21376 acciones IAM de 451 servicios, en public/js/data/access-levels.js (solo nombre en minúscula y nivel; sin descripciones).</dd>
+<dt>Uso</dt><dd>Nivel de acceso (List, Read, Write, Permissions management, Tagging) de 21376 acciones IAM de 451 servicios, en public/js/data/access-levels.js (solo nombre en minúscula y nivel; sin descripciones). Además, el tipo de recurso y el formato de ARN de cada acción usada por los patrones, en public/js/data/privesc-patterns.js, para el modo cuenta.</dd>
 <dt>Origen</dt><dd>Policy Sentry compila esa base desde la documentación de AWS «Actions, resources, and condition keys for AWS services» <a href="https://docs.aws.amazon.com/service-authorization/latest/reference/" rel="noopener noreferrer">https://docs.aws.amazon.com/service-authorization/latest/reference/</a> y aplica sus correcciones de access-level-overrides.yml, ya incluidas en el archivo usado.</dd>
 <dt>Licencia</dt><dd>MIT</dd>
 </dl>
@@ -39,7 +39,7 @@ IN THE SOFTWARE.</pre>
 <dt>Proyecto</dt><dd><a href="https://github.com/DataDog/pathfinding.cloud" rel="noopener noreferrer">https://github.com/DataDog/pathfinding.cloud</a> · sitio: <a href="https://pathfinding.cloud" rel="noopener noreferrer">https://pathfinding.cloud</a></dd>
 <dt>Archivos</dt><dd><code>data/paths/aws/**/*.yaml</code></dd>
 <dt>Commit</dt><dd><code>b3f449e50cb7f06a881a4703237d4ce7be627683</code> (2026-11-16)</dd>
-<dt>Uso</dt><dd>Conjuntos de permisos requeridos, categoría e ID de cada camino de escalación AWS (91 leídos), en public/js/data/privesc-patterns.js. Los textos en español son de IAM Lens; cada hallazgo enlaza a la página del camino.</dd>
+<dt>Uso</dt><dd>Conjuntos de permisos requeridos, categoría e ID de cada camino de escalación AWS (91 leídos), en public/js/data/privesc-patterns.js. Los textos en español son de IAM Lens; cada hallazgo enlaza a la página del camino. De los prerrequisitos de cada camino se toman los servicios en los que debe confiar el rol (por ejemplo lambda.amazonaws.com), para el modo cuenta.</dd>
 <dt>Cambios</dt><dd>Datos transformados y re-empaquetados (YAML a JavaScript); caminos plegados o excluidos según scripts/reports/privesc-report.md.</dd>
 <dt>Licencia</dt><dd>Apache License 2.0</dd>
 </dl>

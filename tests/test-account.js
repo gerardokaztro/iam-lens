@@ -147,6 +147,30 @@ assert.strictEqual(findingsOf(r, "c").find(x => x.id === "ec2-001").conditions, 
 eq(r.warnings.find(w => w.kind === "missingPolicies").items, [arn("policy", "falta")]);
 console.log("ok 14: condiciones y políticas faltantes avisadas");
 
+// 14b) Recursos concretos al alcance de cada paso.
+const lambdaTrust = doc({ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole" });
+const ec2Trust = doc({ Effect: "Allow", Principal: { Service: "ec2.amazonaws.com" }, Action: "sts:AssumeRole" });
+const lambdaPerms = allow(["lambda:CreateFunction", "lambda:InvokeFunction"]);
+const passRes = (res, f, perm = "iam:passrole") => findingsOf(res, f.user).find(x => x.id === f.id).perms.find(p => p.perm === perm).res;
+r = run({ UserDetailList: [user("dev", [doc(allow("iam:PassRole"), lambdaPerms)])],
+          RoleDetailList: [adminRole("lam-admin", lambdaTrust), role("lam-basico", lambdaTrust), adminRole("ec2-admin", ec2Trust)] });
+let pr = passRes(r, { user: "dev", id: "lambda-001" });
+eq([pr.all, pr.total, pr.admins, pr.svc, pr.items.map(x => x.name)], [true, 2, 1, ["lambda.amazonaws.com"], ["lam-admin", "lam-basico"]]);
+assert(!pr.items.some(x => x.name === "ec2-admin"), "un rol que no confía en Lambda no es un destino de lambda-001");
+const fnRes = passRes(r, { user: "dev", id: "lambda-001" }, "lambda:createfunction");
+eq([fnRes.iam, fnRes.type, fnRes.service, fnRes.all], [false, "function", "lambda", true]);
+r = run({ UserDetailList: [user("dev2", [doc(allow("iam:PassRole", arn("role", "lam-basico")), lambdaPerms)])],
+          RoleDetailList: [adminRole("lam-admin", lambdaTrust), role("lam-basico", lambdaTrust)] });
+pr = passRes(r, { user: "dev2", id: "lambda-001" });
+eq([pr.all, pr.total, pr.admins, pr.items.map(x => x.name)], [false, 1, 0, ["lam-basico"]]);
+r = run({ UserDetailList: [user("dev3", [doc(allow("iam:PassRole"), lambdaPerms)])], RoleDetailList: [adminRole("ec2-admin", ec2Trust)] });
+pr = passRes(r, { user: "dev3", id: "lambda-001" });
+eq([pr.total, pr.svc], [0, ["lambda.amazonaws.com"]]);
+r = run({ UserDetailList: [user("rrhh", [doc(allow("iam:CreateAccessKey", arn("user", "*")))]), user("jefa", [doc(allow("*"))]), user("otro")] });
+pr = passRes(r, { user: "rrhh", id: "createaccesskey" }, "iam:createaccesskey");
+eq([pr.type, pr.total, pr.admins, pr.items[0].name, pr.items.find(x => x.name === "rrhh").self], ["user", 3, 1, "jefa", true]);
+console.log("ok 14b: recursos al alcance (roles que confían en el servicio, Resource acotado, sin destino, usuarios y sí misma)");
+
 // 15) Archivos inválidos: error claro.
 assert.throws(() => E.analyzeText("{no"), /no es JSON válido/);
 assert.throws(() => E.analyzeText("[]"), /no es un objeto JSON/);

@@ -77,22 +77,71 @@
   const routeBox = (summary, items) =>
     `<figure class="route"><figcaption class="sr-only">${esc(summary)}</figcaption><ol class="route-flow">${items.join("")}</ol></figure>`;
 
+  // ---------- recorrido paso a paso de un patrón: permiso -> recurso concreto -> resultado ----------
+  const RES_ES = { role: ["rol", "roles"], user: ["usuario", "usuarios"], group: ["grupo", "grupos"], policy: ["política", "políticas"] };
+  const MAX_CHIPS = 6;
+  const plural = (n, t) => (RES_ES[t] || [t, t])[n === 1 ? 0 : 1];
+  function chip(x){
+    const tags = (x.admin ? '<span class="rc-tag adm">Acceso total</span>' : "") + (x.self ? '<span class="rc-tag self">sí misma</span>' : "") +
+      (x.attachedTo && x.attachedTo.length ? `<span class="rc-sub">adjunta a ${esc(x.attachedTo.slice(0, 3).join(", "))}${x.attachedTo.length > 3 ? "…" : ""}</span>` : "");
+    return `<li class="rc${x.admin ? " adm" : ""}${x.self ? " self" : ""}" title="${esc(x.arn)}"><code>${esc(x.name)}</code>${tags}</li>`;
+  }
+  function scopeText(r){
+    if (!r.type) return r.all ? "sobre cualquier recurso" : "sobre " + esc(r.patterns.join(", "));
+    if (!r.iam) return "sobre recursos " + esc(r.service + ":" + r.type) + (r.all ? " (cualquiera)" : " (" + esc(r.patterns.join(", ")) + ")");
+    const base = r.all ? `sobre cualquier ${plural(1, r.type)} de la cuenta` : `sobre ${plural(2, r.type)} que cubre su Resource`;
+    return base + (r.svc ? ` que confíe en ${esc(r.svc.join(" o "))}` : "");
+  }
+  function resourcesHtml(r){
+    if (!r.iam) return `<ul class="rcs"><li class="rc ghost"><code>${r.type ? esc(r.service + ":" + r.type) : "recurso"}</code><span class="rc-sub">${r.all ? "cualquiera de la cuenta" : esc(r.patterns.join(", "))}. Este tipo de recurso no viene en el archivo de IAM.</span></li></ul>`;
+    if (!r.total) return `<ul class="rcs"><li class="rc none">${r.svc ? `Ningún rol de la cuenta confía en ${esc(r.svc.join(" o "))}` : `Ningún ${plural(1, r.type)} del archivo queda al alcance`}</li></ul>`;
+    const more = r.total - Math.min(r.items.length, MAX_CHIPS);
+    return `<ul class="rcs">${r.items.slice(0, MAX_CHIPS).map(chip).join("")}${more > 0 ? `<li class="rc more">y ${more} más</li>` : ""}</ul>`;
+  }
+  // El paso que define a quién/qué alcanza la ruta: iam:PassRole si la ruta lo usa; si no, el primer permiso sobre IAM.
+  function pivotOf(f){
+    return f.perms.find(p => p.perm === "iam:passrole" && p.res.iam) || f.perms.find(p => p.res.iam) || null;
+  }
+  function outcomeText(f, who){
+    const pv = pivotOf(f), me = who.name;
+    if (!pv) {
+      const r = f.perms[0].res;
+      return (OUTCOME[f.cat] || "Posible escalación de privilegios") + (r.type && !r.iam ? ` (recursos ${r.service}:${r.type}${r.all ? ", cualquiera de la cuenta" : ""}; no vienen en el archivo de IAM)` : "");
+    }
+    const r = pv.res, top = r.items[0], others = r.total - 1;
+    if (!r.total) return pv.perm === "iam:passrole" && r.svc
+      ? `La ruta no tiene hoy un rol al cual llegar: ningún rol de la cuenta confía en ${r.svc.join(" o ")}`
+      : `Ningún ${plural(1, r.type)} del archivo queda al alcance de ${me}`;
+    const adm = top.admin ? " (administrador)" : "";
+    const moreAdm = top.admin ? r.admins - 1 : r.admins;
+    const rest = others <= 0 ? "" : `. Además alcanza ${others} ${plural(others, r.type)} más` + (moreAdm > 0 ? ` (${moreAdm} con acceso total)` : "");
+    if (pv.perm === "iam:passrole") return `${me} ejecuta código con los permisos de ${top.name}${adm}${rest}`;
+    if (f.cat === "principal-access") return top.self && r.total === 1 ? `Solo alcanza a ${me} misma` : `${me} puede obtener acceso como ${top.name}${adm}${rest}`;
+    if (f.cat === "self-escalation") {
+      const mine = r.items.find(x => x.self);
+      return mine ? `${me} puede darse más permisos a sí misma (vía ${mine.name})` : `${me} puede cambiar los permisos de ${top.name}${adm}${rest}`;
+    }
+    return `${OUTCOME[f.cat] || "Posible escalación de privilegios"}: ${top.name}${adm}${rest}`;
+  }
+  function journeyHtml(f, who){
+    const steps = f.perms.map((p, n) => `<li class="st">
+        <span class="st-n" aria-hidden="true">${n + 1}</span>
+        <div class="st-a"><code>${esc(p.perm)}</code><span class="st-from">de ${esc(p.from)}</span><span class="st-scope">${scopeText(p.res)}</span></div>
+        <span class="st-ar" aria-hidden="true"></span>
+        <div class="st-r">${resourcesHtml(p.res)}</div>
+      </li>`).join("");
+    const out = outcomeText(f, who);
+    const summary = `Recorrido de ${who.name}: ` + f.perms.map((p, n) => `paso ${n + 1}, ${p.perm} de ${p.from}`).join("; ") + `. Resultado: ${out}.`;
+    return `<figure class="journey"><figcaption class="sr-only">${esc(summary)}</figcaption>
+      <div class="jy-start">${node(who.type, TYPE[who.type] || "Identidad", esc(who.name), "", " rn-me").replace(/^<li/, "<div").replace(/<\/li>$/, "</div>")}<span class="jy-hint">combina estos permisos:</span></div>
+      <ol class="steps">${steps}</ol>
+      <div class="jy-out rn-out rn-${f.sev}"><span class="rn-k">Resultado</span><span class="rn-n">${esc(out)}</span></div>
+    </figure>`;
+  }
+
   function routeHtml(f, who){
     const me = node(who.type, TYPE[who.type] || "Identidad", esc(who.name), "", " rn-me");
-    if (f.kind === "pattern") {
-      const bySrc = new Map();
-      f.perms.forEach(p => { if (!bySrc.has(p.from)) bySrc.set(p.from, []); bySrc.get(p.from).push(p.perm); });
-      const pols = Array.from(bySrc.entries()).map(([from, perms]) =>
-        `<span class="rn-src"><span class="rn-src-n">${esc(from)}</span>${perms.map(x => `<code>${esc(x)}</code>`).join("")}</span>`).join("");
-      const outcome = OUTCOME[f.cat] || "Posible escalación de privilegios";
-      return routeBox(`Ruta: ${bySrc.size} política(s) le dan permisos a ${who.name}, que puede ejecutar ${f.perms.map(p => p.perm).join(" + ")} y obtiene: ${outcome}.`, [
-        node("pol", bySrc.size === 1 ? "Política" : "Políticas", "", pols),
-        edge("le dan permisos a", "", false),
-        me,
-        edge("puede ejecutar", f.perms.map(p => p.perm).join(" + "), f.conditions),
-        node("out", "Resultado", esc(outcome), "", " rn-" + f.sev),
-      ]);
-    }
+    if (f.kind === "pattern") return journeyHtml(f, who);
     if (f.kind === "lateral") {
       const items = [me];
       f.edges.forEach(e => {

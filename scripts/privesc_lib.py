@@ -4,7 +4,11 @@ Usado por scripts/build-data.py. Solo lectura de las fuentes; no escribe nada.
 Requiere PyYAML para pathfinding.cloud (pip install pyyaml). Compatible con Python 3.9+.
 """
 import ast
+import json
+import re
 from pathlib import Path
+
+SVC_RE = re.compile(r"\b([a-z0-9-]+(?:\.[a-z0-9-]+)*\.amazonaws\.com)\b")
 
 SRC_PF, SRC_CA, SRC_PACU = "pf", "ca", "pacu"
 
@@ -27,6 +31,8 @@ def read_pathfinding(repo_dir):
             "name": d["name"], "req": perm_set(req), "req_display": req,
             "category": d["category"], "services": d.get("services", []),
             "origin": {"author": fd.get("author"), "org": fd.get("organization") or fd.get("source"), "date": fd.get("date")},
+            # Servicio en el que debe confiar el rol que se pasa (p. ej. "lambda.amazonaws.com"), según los prerrequisitos.
+            "svc": sorted(set(SVC_RE.findall(json.dumps(d.get("prerequisites") or {})))),
         })
     return entries
 
