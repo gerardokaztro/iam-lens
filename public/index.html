@@ -74,6 +74,11 @@
       <span class="tab-text"><span class="tab-title" id="tab-blast-t">Blast radius</span><span class="tab-hint" id="tab-blast-h">Servicios y nivel de acceso</span></span>
       <span class="n" aria-hidden="true">04</span>
     </button>
+    <button class="tab" role="tab" id="tab-account" aria-controls="panel-account" aria-selected="false" tabindex="-1" data-tab="account" aria-labelledby="tab-account-t" aria-describedby="tab-account-h">
+      <span class="tab-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.8M17.5 14.2A5.5 5.5 0 0 1 20.5 19"/></svg></span>
+      <span class="tab-text"><span class="tab-title" id="tab-account-t">Modo cuenta</span><span class="tab-hint" id="tab-account-h">Quién puede escalar en una cuenta</span></span>
+      <span class="n" aria-hidden="true">05</span>
+    </button>
   </div>
 
   <!-- ============ TAB 1: ANALYZER ============ -->
@@ -190,6 +195,46 @@
     </div>
     <div class="results" id="b-results" aria-live="polite"></div>
   </div>
+  <!-- ============ TAB 5: MODO CUENTA ============ -->
+  <div class="panel" id="panel-account" role="tabpanel" aria-labelledby="tab-account" tabindex="0">
+    <div class="panel-head">
+      <h2>Modo cuenta</h2>
+      <p class="sub">Carga el inventario de IAM de una cuenta y ve, por identidad, quién puede escalar privilegios y cómo: sumando los permisos de todas sus políticas y siguiendo los roles que puede asumir.</p>
+    </div>
+    <div class="acc-strip" id="acc-strip" role="status" hidden>
+      <span><b>Archivo sensible:</b> bórralo al terminar. Nada sale de tu navegador.</span>
+      <button class="btn-ghost" id="acc-clear" type="button">Limpiar</button>
+    </div>
+    <section class="card acc-gate" id="acc-gate" aria-labelledby="acc-gate-t">
+      <h3 id="acc-gate-t">Usa este modo con precaución</h3>
+      <p>El archivo que cargas describe todos los permisos de tu cuenta: es información sensible aunque no contenga credenciales. IAM Lens lo procesa solo en tu navegador y no lo envía ni lo guarda, pero tú eres responsable del archivo.</p>
+      <ul>
+        <li>Genéralo con un rol de solo lectura (por ejemplo, con la política <code>SecurityAudit</code>), preferentemente en una cuenta de pruebas.</li>
+        <li>No lo compartas y bórralo al terminar.</li>
+        <li>Para mayor seguridad, usa una <a href="https://github.com/gerardokaztro/iam-lens#c%C3%B3mo-correrlo-localmente" target="_blank" rel="noopener noreferrer">copia local de IAM Lens</a> sin conexión a internet.</li>
+        <li>Nunca cargues este archivo en un sitio que no puedas verificar.</li>
+      </ul>
+      <p class="acc-cmd-l">Comando recomendado (deja solo las versiones vigentes de cada política y reduce mucho el tamaño):</p>
+      <pre class="acc-cmd"><code>aws iam get-account-authorization-details --output json \
+  --query '{UserDetailList: UserDetailList, GroupDetailList: GroupDetailList, RoleDetailList: RoleDetailList, Policies: Policies[].{Arn: Arn, PolicyName: PolicyName, DefaultVersionId: DefaultVersionId, PolicyVersionList: PolicyVersionList[?IsDefaultVersion]}}' \
+  > cuenta.json</code></pre>
+      <label class="acc-check"><input type="checkbox" id="acc-ack"> <span>Entiendo que el archivo describe todos los permisos de mi cuenta y que soy responsable de él.</span></label>
+    </section>
+    <div class="card acc-load locked" id="acc-load">
+      <label class="acc-drop" id="acc-drop" for="acc-file" aria-disabled="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        <span class="acc-drop-t">Arrastra aquí <code>cuenta.json</code> o haz clic para elegirlo</span>
+        <span class="acc-drop-h">Se lee en tu navegador. Marca la casilla del aviso para habilitarlo.</span>
+        <input type="file" id="acc-file" accept=".json,application/json" disabled>
+      </label>
+      <div class="row">
+        <button class="btn-ghost" id="acc-example" type="button" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Cargar cuenta de ejemplo (ficticia)</span></button>
+        <span class="acc-status" id="acc-status" role="status" aria-live="polite"></span>
+      </div>
+      <div class="err" id="acc-err" role="alert"></div>
+    </div>
+    <div class="results" id="acc-results" aria-live="polite"></div>
+  </div>
   </main>
   <footer>
     <p>Hecho para la Comunidad de AWS LATAM con ❤️ · Tus políticas no se envían ni se guardan: todo se procesa en tu navegador.</p>
@@ -208,6 +253,9 @@
 <script src="js/diff.js"></script>
 <script src="js/conditions.js"></script>
 <script src="js/blast-radius.js"></script>
+<script src="js/data/account-example.js"></script>
+<script src="js/account-engine.js"></script>
+<script src="js/account.js"></script>
 <script src="js/app.js"></script>
 <script src="js/ui.js"></script>
 <noscript><p class="noscript">Esta herramienta necesita JavaScript habilitado para analizar políticas. No se envía ningún dato.</p></noscript>

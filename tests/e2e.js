@@ -125,6 +125,48 @@ const getJSON = u => new Promise((res, rej) => {
     " const shown = document.getElementById('d-results').style.display === 'block'; document.getElementById('d-b').value = '{ roto'; document.getElementById('d-run').click();" +
     " out.diff = shown && document.getElementById('d-err').style.display === 'block' && document.getElementById('d-results').style.display === 'none'; return out; })()");
   check("error al re-ejecutar oculta los resultados anteriores (4 pestañas)", Object.values(stale).length === 4 && Object.values(stale).every(Boolean), JSON.stringify(stale));
+  // --- Modo cuenta: aviso obligatorio, carga real de archivo y escape de nombres del archivo
+  const accState = () => ev("(() => ({ gate: !document.getElementById('acc-gate').hidden, strip: !document.getElementById('acc-strip').hidden, ack: document.getElementById('acc-ack').checked, fileOff: document.getElementById('acc-file').disabled, exOff: document.getElementById('acc-example').disabled, res: document.getElementById('acc-results').style.display === 'block' }))()");
+  await ev("document.querySelector('[data-tab=account]').click()");
+  let st = await accState();
+  check("cuenta: al entrar solo se ve el aviso; carga y ejemplo deshabilitados", st.gate && !st.strip && !st.ack && st.fileOff && st.exOff, JSON.stringify(st));
+  await ev("(() => { const c = document.getElementById('acc-ack'); c.click(); })()");
+  st = await accState();
+  check("cuenta: al marcar la casilla, el aviso se reduce a la franja y se habilita la carga", !st.gate && st.strip && st.ack && !st.fileOff && !st.exOff, JSON.stringify(st));
+  await ev("document.getElementById('acc-example').click()");
+  await sleep(600);
+  const accText = () => ev("document.getElementById('acc-results').innerText");
+  let at = await accText();
+  check("cuenta: la cuenta de ejemplo muestra ruta repartida, Direct, Chain, Wildcard y cuenta externa",
+    /dev-ci/.test(at) && /grupo developers/.test(at) && /Puede asumir un rol administrador/.test(at) && /encadenando roles/.test(at) &&
+    /Cualquier principal de AWS/.test(at) && /cuenta externa puede asumir/.test(at) && /Ya tienen acceso total \(3\)/.test(at), at.replace(/\s+/g, " ").slice(0, 400));
+  const shown = await ev("(() => { const q = document.getElementById('acc-q'); q.value = 'soporte'; q.dispatchEvent(new Event('input')); return [...document.querySelectorAll('.acc-id')].filter(s => !s.hidden).map(s => s.dataset.name); })()");
+  check("cuenta: el buscador filtra por identidad", JSON.stringify(shown) === '["soporte"]', JSON.stringify(shown));
+  const hostileName = "<img src=x onerror=alert(1)>";
+  const tmp = path.join(os.tmpdir(), "iamlens-e2e-cuenta.json");
+  fs.writeFileSync(tmp, JSON.stringify({ UserDetailList: [{ UserName: hostileName, Arn: "arn:aws:iam::111111111111:user/x", GroupList: [], AttachedManagedPolicies: [],
+    UserPolicyList: [{ PolicyName: "<b>p</b>", PolicyDocument: { Statement: [{ Effect: "Allow", Action: ["iam:PassRole", "ec2:RunInstances"], Resource: "*" }] } }] }], RoleDetailList: [], Policies: [] }));
+  const docNode = await send("DOM.getDocument", { depth: 0 });
+  const inputNode = await send("DOM.querySelector", { nodeId: docNode.result.root.nodeId, selector: "#acc-file" });
+  await send("DOM.setFileInputFiles", { nodeId: inputNode.result.nodeId, files: [tmp] });
+  await sleep(800);
+  const hostile = await ev("(() => { const r = document.getElementById('acc-results'); return { text: r.innerText, imgs: r.querySelectorAll('img').length, bold: r.querySelectorAll('b').length }; })()");
+  check("cuenta: archivo real cargado y nombres del archivo mostrados como texto", hostile.imgs === 0 && hostile.bold === 0 && hostile.text.includes(hostileName) && hostile.text.includes("<b>p</b>"), JSON.stringify(hostile).slice(0, 300));
+  fs.writeFileSync(tmp, '{"Statement": []}');
+  await send("DOM.setFileInputFiles", { nodeId: inputNode.result.nodeId, files: [tmp] });
+  await sleep(600);
+  const bad = await ev("({ err: document.getElementById('acc-err').style.display === 'block' ? document.getElementById('acc-err').textContent : '', res: document.getElementById('acc-results').style.display })");
+  check("cuenta: archivo con otra forma -> error claro y sin resultados anteriores", /get-account-authorization-details/.test(bad.err) && bad.res === "none", JSON.stringify(bad));
+  fs.rmSync(tmp, { force: true });
+  await ev("document.getElementById('acc-clear').click()");
+  st = await accState();
+  const emptied = await ev("document.getElementById('acc-results').innerHTML === '' && document.getElementById('acc-file').value === ''");
+  check("cuenta: Limpiar borra todo y vuelve a pedir el reconocimiento", st.gate && !st.strip && !st.ack && st.fileOff && !st.res && emptied, JSON.stringify(st));
+  const reqs2 = events.filter(e => e.method === "Network.requestWillBeSent").map(e => e.params.request.url);
+  const external2 = reqs2.filter(u => !u.startsWith(ORIGIN + "/") && !u.startsWith("data:") && !u.startsWith("about:"));
+  check("cuenta: cero peticiones fuera del origen con un archivo cargado", external2.length === 0, external2.join(" , "));
+  check("cuenta: sin almacenamiento local ni de sesión", await ev("localStorage.length === 0 && sessionStorage.length === 0"));
+
   const late = events.filter(e => e.method === "Runtime.exceptionThrown" || (e.method === "Runtime.consoleAPICalled" && e.params.type === "error"));
   check("sin excepciones durante el uso", late.length === 0, late.map(p => JSON.stringify(p.params).slice(0, 300)).join(" | "));
 
