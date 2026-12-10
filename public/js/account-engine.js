@@ -50,19 +50,30 @@
   }
 
   // ---------- permisos por identidad ----------
-  // grants: { action, resources, from } de los Allow. denies: patrones de acción de los Deny incondicionales sobre "*" (D3).
+  // grants: { action, resources, from } de los Allow; con NotAction (E4, etapa 3): { action: null, notActions, ... },
+  // que concede todo lo que no lista. denies: patrones de acción de los Deny incondicionales sobre "*" (D3);
+  // denyNot: listas de NotAction de esos mismos Deny (niegan todo lo que no listan).
   function collectFromPolicy(model, out, statements, from){
+    if (out.sources) out.sources.add(from); // solo informativo: qué políticas se leyeron (también las que solo traen Deny)
     statements.forEach(st => {
-      if (st.NotAction !== undefined) { out.notActionSkipped++; return; }
-      const actions = asList(st.Action).map(a => String(a).toLowerCase());
+      const notAct = st.Action === undefined && st.NotAction !== undefined;
+      const actions = asList(notAct ? st.NotAction : st.Action).map(a => String(a).toLowerCase());
       const resources = asList(st.Resource).map(String);
       if (st.Effect === "Allow") {
-        actions.forEach(a => out.grants.push({ action: a, resources, from, conditional: st.Condition !== undefined }));
+        if (notAct) out.grants.push({ action: null, notActions: actions, resources, from, conditional: st.Condition !== undefined });
+        else actions.forEach(a => out.grants.push({ action: a, resources, from, conditional: st.Condition !== undefined }));
       } else if (st.Effect === "Deny" && st.Condition === undefined && st.NotResource === undefined &&
                  resources.length === 1 && resources[0] === "*") {
-        actions.forEach(a => out.denies.push(a));
+        if (notAct) out.denyNot.push(actions);
+        else actions.forEach(a => out.denies.push(a));
       }
     });
+  }
+  function grantCovers(g, perm){
+    return g.notActions ? !g.notActions.some(n => actionMatches(n, perm)) : actionMatches(g.action, perm);
+  }
+  function deniesCover(denies, denyNot, perm){
+    return denies.some(d => actionMatches(d, perm)) || denyNot.some(list => !list.some(n => actionMatches(n, perm)));
   }
 
   function attachedPolicies(model, out, list, prefix){
@@ -83,8 +94,8 @@
 
   function buildIdentity(model, entity, type){
     const out = { arn: entity.Arn, name: entity.UserName || entity.RoleName || entity.Arn, type, path: entity.Path || "/",
-                  grants: [], denies: [], boundary: null, boundaryMissing: null, missingPolicies: new Set(),
-                  notActionSkipped: 0, adminByArn: false };
+                  grants: [], denies: [], denyNot: [], boundary: null, boundaryMissing: null, missingPolicies: new Set(), sources: new Set(),
+                  adminByArn: false };
     if (type === "user") {
       inlinePolicies(model, out, entity.UserPolicyList, "");
       attachedPolicies(model, out, entity.AttachedManagedPolicies, "");
@@ -108,43 +119,44 @@
       const p = model.policies.get(pbArn);
       if (!p) out.boundaryMissing = pbArn;
       else {
-        const b = { grants: [], denies: [], notActionSkipped: 0, missingPolicies: new Set() };
+        const b = { grants: [], denies: [], denyNot: [], missingPolicies: new Set() };
         collectFromPolicy(model, b, p.statements, "boundary " + p.name);
-        out.boundary = { name: p.name, allows: b.grants.map(g => g.action), denies: b.denies };
+        out.boundary = { name: p.name, grants: b.grants, denies: b.denies, denyNot: b.denyNot };
       }
     }
     return out;
   }
 
   function isDenied(id, perm){
-    return id.denies.some(d => actionMatches(d, perm)) || (id.boundary && id.boundary.denies.some(d => actionMatches(d, perm)));
+    return deniesCover(id.denies, id.denyNot, perm) || !!(id.boundary && deniesCover(id.boundary.denies, id.boundary.denyNot, perm));
   }
-  function boundaryAllows(id, perm){ return !id.boundary || id.boundary.allows.some(a => actionMatches(a, perm)); }
+  function boundaryAllows(id, perm){ return !id.boundary || id.boundary.grants.some(g => grantCovers(g, perm)); }
 
   // ¿La identidad tiene el permiso? Devuelve el grant que lo concede (para mostrar de dónde sale) o null.
   function grantFor(id, perm){
     if (isDenied(id, perm) || !boundaryAllows(id, perm)) return null;
-    return id.grants.find(g => actionMatches(g.action, perm)) || null;
+    return id.grants.find(g => grantCovers(g, perm)) || null;
   }
 
   // Igual, pero el Resource del grant debe cubrir este ARN (D2).
   function grantForResource(id, perm, arn){
     if (isDenied(id, perm) || !boundaryAllows(id, perm)) return null;
-    return id.grants.find(g => actionMatches(g.action, perm) && g.resources.some(r => resourceMatches(r, arn))) || null;
+    return id.grants.find(g => grantCovers(g, perm) && g.resources.some(r => resourceMatches(r, arn))) || null;
   }
 
   function grantsFor(id, perm){
     if (isDenied(id, perm) || !boundaryAllows(id, perm)) return [];
-    return id.grants.filter(g => actionMatches(g.action, perm));
+    return id.grants.filter(g => grantCovers(g, perm));
   }
 
   // Admin: AdministratorAccess o "Action: *" sobre "Resource: *" (definición de cloud-audit), sin Deny de "*"
-  // y con un boundary que también permita "*".
+  // y con un boundary que también permita "*". Un Allow con NotAction no cuenta como admin: siempre excluye algo.
+  const isStar = a => a === "*" || a === "*:*";
   function isAdmin(id){
-    const full = id.adminByArn || id.grants.some(g => (g.action === "*" || g.action === "*:*") && g.resources.includes("*"));
+    const full = id.adminByArn || id.grants.some(g => isStar(g.action) && g.resources.includes("*"));
     if (!full) return false;
-    if (id.denies.some(d => d === "*" || d === "*:*")) return false;
-    return !id.boundary || id.boundary.allows.some(a => a === "*" || a === "*:*");
+    if (id.denies.some(isStar) || id.denyNot.length) return false;
+    return !id.boundary || id.boundary.grants.some(g => isStar(g.action));
   }
 
   window.IAMLens.accountEngine = { parseAccount, buildIdentity, grantFor, grantsFor, grantForResource, isAdmin, isDenied,
@@ -331,12 +343,12 @@
     });
 
     // Avisos sobre datos que faltan.
-    const missing = new Set(); let notAction = 0;
-    ids.forEach(i => { i.missingPolicies.forEach(m => missing.add(m)); notAction += i.notActionSkipped; });
+    // (Desde la etapa 3 los statements con NotAction se evalúan: ya no hay aviso "notAction".)
+    const missing = new Set();
+    ids.forEach(i => { i.missingPolicies.forEach(m => missing.add(m)); });
     if (missing.size) warnings.push({ kind: "missingPolicies", count: missing.size, items: Array.from(missing).sort() });
     const nb = ids.filter(i => i.boundaryMissing);
     if (nb.length) warnings.push({ kind: "missingBoundary", count: nb.length, items: nb.map(i => i.name) });
-    if (notAction) warnings.push({ kind: "notAction", count: notAction });
 
     const worst = i => Math.min.apply(null, [9].concat(i.findings.map(f => SEV_ORDER[f.sev])));
     ids.forEach(i => i.findings.sort((a, b) => SEV_ORDER[a.sev] - SEV_ORDER[b.sev]));
@@ -348,7 +360,7 @@
       summary: { users: model.users.length, roles: roles.length, groups: model.groups.size, serviceLinked,
                  analyzed: ids.length, withFindings: ids.filter(i => i.findings.length).length,
                  admins: ids.filter(i => i.admin).length, bySev },
-      identities: identities.map(i => ({ arn: i.arn, name: i.name, type: i.type, admin: i.admin, findings: i.findings }))
+      identities: identities.map(i => ({ arn: i.arn, name: i.name, type: i.type, admin: i.admin, findings: i.findings, policies: Array.from(i.sources) }))
     };
   }
 

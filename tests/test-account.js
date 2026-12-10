@@ -171,6 +171,23 @@ pr = passRes(r, { user: "rrhh", id: "createaccesskey" }, "iam:createaccesskey");
 eq([pr.type, pr.total, pr.admins, pr.items[0].name, pr.items.find(x => x.name === "rrhh").self], ["user", 3, 1, "jefa", true]);
 console.log("ok 14b: recursos al alcance (roles que confían en el servicio, Resource acotado, sin destino, usuarios y sí misma)");
 
+// 14c) E4 (etapa 3): NotAction se evalúa. Allow NotAction concede todo lo no listado; Deny NotAction incondicional
+// sobre "*" niega todo lo no listado; en un boundary, NotAction permite todo lo no listado. Ya no hay aviso "notAction".
+const naAllow = { Effect: "Allow", NotAction: "s3:*", Resource: "*" };
+r = run({ UserDetailList: [user("na-user", [doc(naAllow)])] });
+assert(ids(r, "na-user").includes("lambda-001"), "Allow NotAction s3:* concede PassRole + Lambda: " + ids(r, "na-user").join(","));
+assert(!r.identities.find(i => i.name === "na-user").admin, "Allow NotAction no es admin");
+assert(!r.warnings.some(w => w.kind === "notAction"));
+r = run({ UserDetailList: [user("na-deny", [doc(allow(["iam:PassRole", "lambda:*"]), { Effect: "Deny", NotAction: "lambda:*", Resource: "*" })])] });
+assert(!ids(r, "na-deny").includes("lambda-001"), "Deny NotAction lambda:* niega iam:PassRole");
+r = run({ UserDetailList: [user("na-deny-cond", [doc(allow(["iam:PassRole", "lambda:*"]), { Effect: "Deny", NotAction: "lambda:*", Resource: "*", Condition: { Bool: { "aws:MultiFactorAuthPresent": "false" } } })])] });
+assert(ids(r, "na-deny-cond").includes("lambda-001"), "Deny NotAction con condición no quita (D3)");
+const NB = { Arn: `arn:aws:iam::${ACCT}:policy/nb`, PolicyName: "nb", PolicyVersionList: [{ IsDefaultVersion: true, VersionId: "v1", Document: doc({ Effect: "Allow", NotAction: "iam:*", Resource: "*" }) }] };
+r = E.analyzeAccount(E.parseAccount(account({ Policies: [ADMIN, NB], UserDetailList: [user("nb-user", [doc(allow(["iam:PassRole", "lambda:*", "ec2:*"]))],
+  { PermissionsBoundary: { PermissionsBoundaryArn: NB.Arn } })] })));
+assert(!ids(r, "nb-user").includes("lambda-001") && !ids(r, "nb-user").includes("ec2-001"), "boundary NotAction iam:* bloquea PassRole");
+console.log("ok 14c: E4 NotAction en Allow, Deny y boundary");
+
 // 15) Archivos inválidos: error claro.
 assert.throws(() => E.analyzeText("{no"), /no es JSON válido/);
 assert.throws(() => E.analyzeText("[]"), /no es un objeto JSON/);
