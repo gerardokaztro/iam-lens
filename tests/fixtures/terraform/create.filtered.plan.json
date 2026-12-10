@@ -1,0 +1,541 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.17.3",
+  "resource_changes": [
+    {
+      "address": "aws_iam_group.ops",
+      "mode": "managed",
+      "type": "aws_iam_group",
+      "name": "ops",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "ops",
+          "path": "/"
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_group_policy.ops",
+      "mode": "managed",
+      "type": "aws_iam_group_policy",
+      "name": "ops",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "group": "ops",
+          "name": "ops-ec2",
+          "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":[\"ec2:RunInstances\",\"iam:PassRole\"],\"Effect\":\"Allow\",\"Resource\":\"*\"}]}"
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_iam_policy.ci_extra",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "ci_extra",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "ci-extra",
+          "path": "/",
+          "policy": "{\"Statement\":[{\"Action\":[\"iam:CreatePolicyVersion\"],\"Effect\":\"Allow\",\"Resource\":\"*\"}],\"Version\":\"2012-10-17\"}"
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_policy.reader",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "reader",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "data-reader",
+          "path": "/"
+        },
+        "after_unknown": {
+          "arn": true,
+          "policy": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_role.ci",
+      "mode": "managed",
+      "type": "aws_iam_role",
+      "name": "ci",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "assume_role_policy": "{\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"lambda.amazonaws.com\"}}],\"Version\":\"2012-10-17\"}",
+          "name": "ci-deploy",
+          "path": "/",
+          "permissions_boundary": null
+        },
+        "after_unknown": {
+          "arn": true,
+          "inline_policy": true,
+          "managed_policy_arns": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_role.partner",
+      "mode": "managed",
+      "type": "aws_iam_role",
+      "name": "partner",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "assume_role_policy": "{\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::999988887777:root\"}}],\"Version\":\"2012-10-17\"}",
+          "name": "partner-admin",
+          "path": "/",
+          "permissions_boundary": null
+        },
+        "after_unknown": {
+          "arn": true,
+          "inline_policy": true,
+          "managed_policy_arns": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_role_policy.ci",
+      "mode": "managed",
+      "type": "aws_iam_role_policy",
+      "name": "ci",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "ci-inline",
+          "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":\"iam:PassRole\",\"Effect\":\"Allow\",\"Resource\":\"*\",\"Sid\":\"PassAnyRole\"},{\"Action\":[\"lambda:InvokeFunction\",\"lambda:CreateFunction\"],\"Effect\":\"Allow\",\"Resource\":\"*\"}]}",
+          "role": "ci-deploy"
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_iam_role_policy_attachment.ci_extra",
+      "mode": "managed",
+      "type": "aws_iam_role_policy_attachment",
+      "name": "ci_extra",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "role": "ci-deploy"
+        },
+        "after_unknown": {
+          "policy_arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_role_policy_attachment.partner_admin",
+      "mode": "managed",
+      "type": "aws_iam_role_policy_attachment",
+      "name": "partner_admin",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "policy_arn": "arn:aws:iam::aws:policy/AdministratorAccess",
+          "role": "partner-admin"
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_iam_user.ana",
+      "mode": "managed",
+      "type": "aws_iam_user",
+      "name": "ana",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "ana",
+          "path": "/",
+          "permissions_boundary": null
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_user_policy.ana",
+      "mode": "managed",
+      "type": "aws_iam_user_policy",
+      "name": "ana",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "ana-keys",
+          "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":\"iam:CreateAccessKey\",\"Condition\":{\"Bool\":{\"aws:MultiFactorAuthPresent\":\"true\"}},\"Effect\":\"Allow\",\"Resource\":\"*\"}]}",
+          "user": "ana"
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_s3_bucket.data",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "data",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {},
+        "after_unknown": {
+          "policy": true
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_policy.data",
+      "mode": "managed",
+      "type": "aws_s3_bucket_policy",
+      "name": "data",
+      "index": null,
+      "module_address": null,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {},
+        "after_unknown": {
+          "policy": true
+        }
+      }
+    },
+    {
+      "address": "module.reports.aws_iam_policy.this",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "this",
+      "index": null,
+      "module_address": "module.reports",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "reports-reader-policy",
+          "path": "/",
+          "policy": "{\"Statement\":[{\"Action\":[\"s3:GetObject\",\"s3:ListBucket\"],\"Effect\":\"Allow\",\"Resource\":\"*\"}],\"Version\":\"2012-10-17\"}"
+        },
+        "after_unknown": {
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "module.reports.aws_iam_role.this",
+      "mode": "managed",
+      "type": "aws_iam_role",
+      "name": "this",
+      "index": null,
+      "module_address": "module.reports",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "assume_role_policy": "{\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"ec2.amazonaws.com\"}}],\"Version\":\"2012-10-17\"}",
+          "name": "reports-reader",
+          "path": "/",
+          "permissions_boundary": null
+        },
+        "after_unknown": {
+          "arn": true,
+          "inline_policy": true,
+          "managed_policy_arns": true
+        }
+      }
+    },
+    {
+      "address": "module.reports.aws_iam_role_policy_attachment.this",
+      "mode": "managed",
+      "type": "aws_iam_role_policy_attachment",
+      "name": "this",
+      "index": null,
+      "module_address": "module.reports",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "role": "reports-reader"
+        },
+        "after_unknown": {
+          "policy_arn": true
+        }
+      }
+    }
+  ],
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_iam_group.ops",
+          "expressions": {}
+        },
+        {
+          "address": "aws_iam_group_policy.ops",
+          "expressions": {
+            "group": {
+              "references": [
+                "aws_iam_group.ops.name",
+                "aws_iam_group.ops"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_iam_policy.ci_extra",
+          "expressions": {}
+        },
+        {
+          "address": "aws_iam_policy.reader",
+          "expressions": {
+            "policy": {
+              "references": [
+                "aws_s3_bucket.data.arn",
+                "aws_s3_bucket.data"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_iam_role.ci",
+          "expressions": {
+            "assume_role_policy": {
+              "references": [
+                "data.aws_iam_policy_document.lambda_trust.json",
+                "data.aws_iam_policy_document.lambda_trust"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_iam_role.partner",
+          "expressions": {}
+        },
+        {
+          "address": "aws_iam_role_policy.ci",
+          "expressions": {
+            "policy": {
+              "references": [
+                "data.aws_iam_policy_document.ci.json",
+                "data.aws_iam_policy_document.ci"
+              ]
+            },
+            "role": {
+              "references": [
+                "aws_iam_role.ci.name",
+                "aws_iam_role.ci"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_iam_role_policy_attachment.ci_extra",
+          "expressions": {
+            "policy_arn": {
+              "references": [
+                "aws_iam_policy.ci_extra.arn",
+                "aws_iam_policy.ci_extra"
+              ]
+            },
+            "role": {
+              "references": [
+                "aws_iam_role.ci.name",
+                "aws_iam_role.ci"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_iam_role_policy_attachment.partner_admin",
+          "expressions": {
+            "role": {
+              "references": [
+                "aws_iam_role.partner.name",
+                "aws_iam_role.partner"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_iam_user.ana",
+          "expressions": {}
+        },
+        {
+          "address": "aws_iam_user_policy.ana",
+          "expressions": {
+            "user": {
+              "references": [
+                "aws_iam_user.ana.name",
+                "aws_iam_user.ana"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_s3_bucket.data",
+          "expressions": {}
+        },
+        {
+          "address": "aws_s3_bucket_policy.data",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "aws_s3_bucket.data.id",
+                "aws_s3_bucket.data"
+              ]
+            },
+            "policy": {
+              "references": [
+                "aws_s3_bucket.data.arn",
+                "aws_s3_bucket.data"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_ssm_parameter.db",
+          "expressions": {
+            "value": {
+              "references": [
+                "var.db_password"
+              ]
+            }
+          }
+        },
+        {
+          "address": "data.aws_iam_policy_document.ci",
+          "expressions": {}
+        },
+        {
+          "address": "data.aws_iam_policy_document.lambda_trust",
+          "expressions": {}
+        }
+      ],
+      "module_calls": {
+        "reports": {
+          "module": {
+            "resources": [
+              {
+                "address": "aws_iam_policy.this",
+                "expressions": {
+                  "name": {
+                    "references": [
+                      "var.name"
+                    ]
+                  }
+                }
+              },
+              {
+                "address": "aws_iam_role.this",
+                "expressions": {
+                  "name": {
+                    "references": [
+                      "var.name"
+                    ]
+                  }
+                }
+              },
+              {
+                "address": "aws_iam_role_policy_attachment.this",
+                "expressions": {
+                  "policy_arn": {
+                    "references": [
+                      "aws_iam_policy.this.arn",
+                      "aws_iam_policy.this"
+                    ]
+                  },
+                  "role": {
+                    "references": [
+                      "aws_iam_role.this.name",
+                      "aws_iam_role.this"
+                    ]
+                  }
+                }
+              }
+            ],
+            "module_calls": {}
+          }
+        }
+      }
+    }
+  }
+}
