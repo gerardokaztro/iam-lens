@@ -369,6 +369,40 @@ footer #credits{max-width:80ch;margin-left:auto;margin-right:auto}
 .atk-imp{color:#fff!important}
 .atk-imp-l{font-weight:700;color:var(--crittext)}
 .atk-link a{font-size:12.5px;color:var(--cyan)}
+.acc-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:0 0 8px}
+.acc-tools .acc-search{flex:1 1 260px;margin:0}
+.acc-filters{display:flex;flex-wrap:wrap;gap:6px}
+.acc-chip{cursor:pointer;font-family:inherit;padding:6px 11px;transition:opacity .15s}
+.acc-chip[aria-pressed="false"]{opacity:.38;filter:grayscale(1)}
+.acc-bulk{display:flex;gap:6px}
+.acc-bulk .btn-ghost{padding:8px 12px;font-size:12.5px}
+.acc-showing{margin:4px 0 14px;font-size:12px;color:var(--fg-subtle)}
+.acc-id{margin:0 0 14px}
+.acc-id h3{margin:0 0 6px;font-size:14.5px}
+.acc-f{padding:0;margin-bottom:6px;animation:none}
+.acc-f>summary{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;min-width:0}
+.acc-f>summary::-webkit-details-marker{display:none}
+.acc-f>summary::after{content:"";flex:none;margin-left:auto;width:8px;height:8px;border-right:2px solid var(--fg-subtle);border-bottom:2px solid var(--fg-subtle);transform:rotate(-45deg);transition:transform .15s}
+.acc-f[open]>summary::after{transform:rotate(45deg)}
+.acc-f>summary:hover .acc-ft{color:#fff}
+.acc-f>summary:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px;border-radius:12px}
+.acc-ft{flex:1 1 auto;min-width:0;font-weight:700;font-size:13.5px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-to{flex:0 1 auto;min-width:0;font-size:12.5px;color:var(--fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-to code{font:600 12px var(--mono);color:#fff;background:rgba(255,255,255,0.06);padding:1px 6px;border-radius:6px}
+.acc-adm{font-size:10.5px;font-weight:700;color:var(--crittext);border:1px solid var(--critborder);border-radius:999px;padding:0 6px}
+.acc-dim{color:var(--fg-subtle)}
+.acc-fb{padding:0 14px 14px}
+.acc-fb:empty{display:none}
+.acc-more{display:block;margin:6px auto 18px}
+.acc-more[hidden],.acc-tools [hidden]{display:none}
+@media (max-width:640px){
+  .acc-f>summary{flex-wrap:wrap;gap:6px 8px;padding:10px 12px}
+  .acc-ft{flex:1 1 calc(100% - 90px);white-space:normal}
+  .acc-to{flex:1 1 100%;order:3}
+  .acc-f>summary::after{order:2}
+  .acc-bulk{width:100%}
+  .acc-bulk .btn-ghost{flex:1}
+}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* ---------- página de licencias ---------- */
 .legal{padding-top:44px}

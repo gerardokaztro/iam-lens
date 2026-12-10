@@ -38,6 +38,7 @@
     results.style.display = "none"; results.innerHTML = ""; status.textContent = "";
   }
   function reset(){
+    view = null;
     file.value = ""; results.innerHTML = ""; results.style.display = "none";
     errEl.style.display = "none"; status.textContent = "";
     setAck(false);
@@ -238,15 +239,68 @@
       <ol>${steps.map(x => `<li>${x}</li>`).join("")}</ol><p class="atk-imp"><span class="atk-imp-l">Impacto:</span> ${impact}</p>${link ? `<p class="atk-link">${link}</p>` : ""}</section>`;
   }
 
-  function findingHtml(f, who){
-    // El diagrama de la ruta ya muestra permisos, políticas y saltos como texto: no se repiten en una lista aparte.
-    const text = LATERAL_TEXT[f.id];
-    const title = f.kind === "pattern" ? f.title : text.title + (f.kind === "trust" && f.targetAdmin ? " (y es administrador)" : "");
-    const fix = f.kind === "pattern" ? f.fix : text.fix;
-    return `<div class="finding ${f.sev}">
-      <div class="top"><span class="pill ${f.sev}">${SEV_LABEL[f.sev]}</span><span class="stmt">${esc(f.id)}</span></div>
-      <div class="title">${esc(title)}</div>${routeHtml(f, who)}${attackHtml(f, who)}${condNote(f)}
-      <div class="fix">Fix sugerido: ${esc(fix)}</div>${sourceLine(f)}</div>`;
+  function titleOf(f){
+    return f.kind === "pattern" ? f.title : LATERAL_TEXT[f.id].title + (f.kind === "trust" && f.targetAdmin ? " (y es administrador)" : "");
+  }
+  // Detalle completo de un hallazgo: se arma recién al abrir la fila (una cuenta grande no carga miles de diagramas).
+  function bodyHtml(f, who){
+    const fix = f.kind === "pattern" ? f.fix : LATERAL_TEXT[f.id].fix;
+    return `<div class="acc-arn">${esc(f.id)} · ${esc(who.arn)}</div>${routeHtml(f, who)}${attackHtml(f, who)}${condNote(f)}
+      <div class="fix">Fix sugerido: ${esc(fix)}</div>${sourceLine(f)}`;
+  }
+  // A dónde llega la ruta, en una línea, para la fila cerrada.
+  function targetLine(f){
+    const adm = '<span class="acc-adm">acceso total</span>';
+    if (f.kind === "lateral") return `→ <code>${esc(f.hops[f.hops.length - 1])}</code> ${adm}${f.hops.length > 2 ? ` <span class="acc-dim">${f.hops.length - 1} saltos</span>` : ""}`;
+    if (f.kind === "trust") return (f.external ? `← cuenta <code>${esc(f.external)}</code>` : "← cualquier cuenta de AWS") + (f.targetAdmin ? " " + adm : "");
+    const pv = pivotOf(f);
+    if (pv) {
+      const r = pv.res;
+      if (!r.total) return '<span class="acc-dim">sin destino hoy</span>';
+      const t = r.items[0];
+      return `→ <code>${esc(t.name)}</code>${t.admin ? " " + adm : ""}${r.total > 1 ? ` <span class="acc-dim">+${r.total - 1}</span>` : ""}`;
+    }
+    const r = f.perms[0].res;
+    return r.type ? `→ <span class="acc-dim">${esc(r.service + ":" + r.type)}</span>` : "";
+  }
+  function rowHtml(f, i, j){
+    return `<details class="finding acc-f ${f.sev}" data-k="${i}:${j}"><summary>
+        <span class="pill ${f.sev}">${SEV_LABEL[f.sev]}</span><span class="acc-ft">${esc(titleOf(f))}</span><span class="acc-to">${targetLine(f)}</span>
+      </summary><div class="acc-fb"></div></details>`;
+  }
+
+  const PAGE = 50;
+  const SEVS = ["crit", "high", "med", "na"];
+  let view = null; // estado de la lista: identidades con hallazgos, búsqueda, severidades activas y límite visible
+
+  function paint(){
+    const list = $("acc-list");
+    if (!view || !list) return;
+    const v = view.q;
+    const vis = [];
+    view.items.forEach((idn, i) => {
+      const fs = [];
+      idn.findings.forEach((f, j) => { if (view.sev.has(f.sev)) fs.push([f, j]); });
+      if (fs.length && (!v || idn.name.toLowerCase().indexOf(v) !== -1)) vis.push([idn, i, fs]);
+    });
+    const shown = vis.slice(0, view.limit);
+    list.innerHTML = shown.map(([idn, i, fs]) => `<section class="acc-id" data-name="${esc(idn.name.toLowerCase())}">
+        <h3><span class="pill list">${idn.type === "user" ? "Usuario" : "Rol"}</span> <span title="${esc(idn.arn)}">${esc(idn.name)}</span>
+          <span class="acc-count">${fs.length} hallazgo${fs.length === 1 ? "" : "s"}</span></h3>
+        ${fs.map(([f, j]) => rowHtml(f, i, j)).join("")}</section>`).join("");
+    const rest = vis.length - shown.length;
+    const more = $("acc-more");
+    more.hidden = rest <= 0;
+    more.textContent = `Mostrar ${Math.min(PAGE, rest)} más (quedan ${rest} identidad${rest === 1 ? "" : "es"})`;
+    $("acc-none").hidden = vis.length !== 0;
+    $("acc-showing").textContent = vis.length ? `Mostrando ${shown.length} de ${vis.length} identidad${vis.length === 1 ? "" : "es"} con rutas.` : "";
+  }
+  function fillBody(d){
+    const body = d.querySelector(".acc-fb");
+    if (!d.open || !body || body.firstChild) return;
+    const [i, j] = d.dataset.k.split(":").map(Number);
+    const idn = view.items[i];
+    body.innerHTML = bodyHtml(idn.findings[j], idn);
   }
 
   function render(res, label){
@@ -269,12 +323,16 @@
         ${s.serviceLinked ? `Se omiten ${s.serviceLinked} rol(es) de servicio de AWS.` : ""}</div>`;
     if (w.length) html += `<div class="acc-warnings" role="note">${w.map(x => `<p>${esc(warnText[x.kind](x.count))}</p>`).join("")}</div>`;
     if (withF.length) {
-      html += `<label class="acc-search"><span>Buscar identidad</span><input type="search" id="acc-q" autocomplete="off" spellcheck="false" placeholder="Nombre de usuario o rol…"></label><div id="acc-list">`;
-      html += withF.map(i => `<section class="acc-id" data-name="${esc(i.name.toLowerCase())}">
-          <h3><span class="pill list">${i.type === "user" ? "Usuario" : "Rol"}</span> ${esc(i.name)}
-            <span class="acc-count">${i.findings.length} hallazgo${i.findings.length === 1 ? "" : "s"}</span></h3>
-          <div class="acc-arn">${esc(i.arn)}</div>${i.findings.map(f => findingHtml(f, i)).join("")}</section>`).join("");
-      html += `</div><div class="empty-ok" id="acc-none" hidden>Ninguna identidad con rutas coincide con la búsqueda.</div>`;
+      html += `<div class="acc-tools">
+          <label class="acc-search"><span>Buscar identidad</span><input type="search" id="acc-q" autocomplete="off" spellcheck="false" placeholder="Nombre de usuario o rol…"></label>
+          <div class="acc-filters" role="group" aria-label="Filtrar por severidad">${SEVS.filter(k => s.bySev[k]).map(k =>
+            `<button type="button" class="pill ${k} acc-chip" data-sev="${k}" aria-pressed="true">${SEV_LABEL[k]} · ${s.bySev[k]}</button>`).join("")}</div>
+          <div class="acc-bulk"><button type="button" class="btn-ghost" id="acc-expand">Expandir todo</button><button type="button" class="btn-ghost" id="acc-collapse">Contraer todo</button></div>
+        </div>
+        <p class="acc-showing" id="acc-showing" aria-live="polite"></p>
+        <div id="acc-list"></div>
+        <button type="button" class="btn-ghost acc-more" id="acc-more" hidden></button>
+        <div class="empty-ok" id="acc-none" hidden>Ninguna identidad coincide con la búsqueda o los filtros.</div>`;
     } else {
       html += `<div class="empty-ok">✅ No se detectaron rutas de escalación en las identidades de esta cuenta.</div>`;
     }
@@ -282,14 +340,23 @@
     if (clean) html += `<p class="acc-clean">${clean} identidad(es) sin rutas detectadas.</p>`;
     results.innerHTML = html;
     results.style.display = "block";
-    const q = $("acc-q");
-    if (q) q.addEventListener("input", () => {
-      const v = q.value.trim().toLowerCase(); let shown = 0;
-      results.querySelectorAll(".acc-id").forEach(sec => { const on = !v || sec.dataset.name.indexOf(v) !== -1; sec.hidden = !on; if (on) shown++; });
-      $("acc-none").hidden = shown !== 0;
-    });
+    view = withF.length ? { items: withF, q: "", sev: new Set(SEVS), limit: PAGE } : null;
+    if (!view) return;
+    paint();
+    $("acc-q").addEventListener("input", e => { view.q = e.target.value.trim().toLowerCase(); view.limit = PAGE; paint(); });
+    results.querySelectorAll(".acc-chip").forEach(b => b.addEventListener("click", () => {
+      const on = b.getAttribute("aria-pressed") !== "true";
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      if (on) view.sev.add(b.dataset.sev); else view.sev.delete(b.dataset.sev);
+      view.limit = PAGE; paint();
+    }));
+    $("acc-more").addEventListener("click", () => { view.limit += PAGE; paint(); });
+    const setAll = open => results.querySelectorAll("#acc-list details.acc-f").forEach(d => { d.open = open; fillBody(d); });
+    $("acc-expand").addEventListener("click", () => setAll(true));
+    $("acc-collapse").addEventListener("click", () => setAll(false));
+    // "toggle" no burbujea: se escucha en captura.
+    $("acc-list").addEventListener("toggle", e => { if (e.target.matches && e.target.matches("details.acc-f")) fillBody(e.target); }, true);
   }
-
   function analyze(text, label){
     errEl.style.display = "none";
     status.textContent = "Analizando…";

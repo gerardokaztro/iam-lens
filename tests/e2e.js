@@ -152,6 +152,18 @@ const getJSON = u => new Promise((res, rej) => {
   check("cuenta: al marcar la casilla, el aviso se reduce a la franja y se habilita la carga", !st.gate && st.strip && st.ack && !st.fileOff && !st.exOff, JSON.stringify(st));
   await ev("document.getElementById('acc-example').click()");
   await sleep(600);
+  // Vista compacta: cada hallazgo es una fila cerrada; el detalle se arma al abrirla.
+  const compact = await ev("(() => { const rows = [...document.querySelectorAll('#acc-list details.acc-f')]; const h = rows.map(r => r.getBoundingClientRect().height); return { n: rows.length, open: rows.filter(r => r.open).length, filled: rows.filter(r => r.querySelector('.acc-fb').firstChild).length, maxH: Math.max(...h), dev: (rows.find(r => r.closest('.acc-id').dataset.name === 'dev-ci') || {}).innerText }; })()");
+  check("cuenta: hallazgos en filas cerradas de una línea, sin detalle armado", compact.n === 8 && compact.open === 0 && compact.filled === 0 && compact.maxH < 70, JSON.stringify(compact).slice(0, 300));
+  check("cuenta: sin 'Mostrar más' visible cuando no queda nada por mostrar", await ev("getComputedStyle(document.getElementById('acc-more')).display === 'none'"));
+  check("cuenta: la fila resume severidad, título y a dónde llega", /Crítico/.test(compact.dev) && /lambda-admin-legacy/.test(compact.dev) && /acceso total/.test(compact.dev), compact.dev);
+  const opened = await ev("(() => { const d = document.querySelector('#acc-list details.acc-f'); d.open = true; return new Promise(r => setTimeout(() => r(!!d.querySelector('.acc-fb .atk')), 100)); })()");
+  check("cuenta: abrir una fila arma su detalle (recorrido y atacante)", opened);
+  const filt = await ev("(() => { const c = document.querySelector('.acc-chip[data-sev=crit]'); c.click(); const after = [...document.querySelectorAll('#acc-list details.acc-f')].map(d => d.classList.contains('crit')); c.click(); return { pressed: c.getAttribute('aria-pressed'), n: after.length, anyCrit: after.some(Boolean), back: document.querySelectorAll('#acc-list details.acc-f').length }; })()");
+  check("cuenta: el filtro de severidad oculta y vuelve a mostrar los críticos", filt.n === 4 && !filt.anyCrit && filt.back === 8 && filt.pressed === "true", JSON.stringify(filt));
+  await ev("document.getElementById('acc-expand').click()");
+  await sleep(300);
+  check("cuenta: Expandir todo abre todas las filas con su detalle", await ev("[...document.querySelectorAll('#acc-list details.acc-f')].every(d => d.open && d.querySelector('.acc-fb .atk'))"));
   const accText = () => ev("document.getElementById('acc-results').innerText");
   let at = await accText();
   check("cuenta: la cuenta de ejemplo muestra ruta repartida, Direct, Chain, Wildcard y cuenta externa",
@@ -180,8 +192,24 @@ const getJSON = u => new Promise((res, rej) => {
   const inputNode = await send("DOM.querySelector", { nodeId: docNode.result.root.nodeId, selector: "#acc-file" });
   await send("DOM.setFileInputFiles", { nodeId: inputNode.result.nodeId, files: [tmp] });
   await sleep(800);
+  await ev("document.getElementById('acc-expand').click()");
+  await sleep(200);
   const hostile = await ev("(() => { const r = document.getElementById('acc-results'); return { text: r.innerText, imgs: r.querySelectorAll('img').length, bold: r.querySelectorAll('b').length }; })()");
   check("cuenta: archivo real cargado y nombres del archivo mostrados como texto", hostile.imgs === 0 && hostile.bold === 0 && hostile.text.includes(hostileName) && hostile.text.includes("<b>p</b>"), JSON.stringify(hostile).slice(0, 300));
+  // Paginación: 120 identidades con hallazgos se muestran de a 50.
+  const many = [];
+  for (let k = 0; k < 120; k++) many.push({ UserName: "u" + String(k).padStart(3, "0"), Arn: "arn:aws:iam::111111111111:user/u" + k, GroupList: [], AttachedManagedPolicies: [],
+    UserPolicyList: [{ PolicyName: "p", PolicyDocument: { Statement: [{ Effect: "Allow", Action: ["iam:PassRole", "ec2:RunInstances"], Resource: "*" }] } }] });
+  fs.writeFileSync(tmp, JSON.stringify({ UserDetailList: many, RoleDetailList: [], Policies: [] }));
+  await send("DOM.setFileInputFiles", { nodeId: inputNode.result.nodeId, files: [tmp] });
+  await sleep(1200);
+  const pageInfo = async () => ev("({ ids: document.querySelectorAll('#acc-list .acc-id').length, more: getComputedStyle(document.getElementById('acc-more')).display === 'none' ? '' : document.getElementById('acc-more').textContent, showing: document.getElementById('acc-showing').textContent })");
+  const p1 = await pageInfo();
+  await ev("document.getElementById('acc-more').click()"); const p2 = await pageInfo();
+  await ev("document.getElementById('acc-more').click()"); const p3 = await pageInfo();
+  check("cuenta: muestra de a 50 identidades con 'Mostrar más'", p1.ids === 50 && /quedan 70/.test(p1.more) && p2.ids === 100 && p3.ids === 120 && p3.more === "" && /120 de 120/.test(p3.showing), JSON.stringify([p1, p2, p3]));
+  const pq = await ev("(() => { const q = document.getElementById('acc-q'); q.value = 'u11'; q.dispatchEvent(new Event('input')); return document.querySelectorAll('#acc-list .acc-id').length; })()");
+  check("cuenta: la búsqueda recorre todas las identidades, no solo las visibles", pq === 10, String(pq));
   fs.writeFileSync(tmp, '{"Statement": []}');
   await send("DOM.setFileInputFiles", { nodeId: inputNode.result.nodeId, files: [tmp] });
   await sleep(600);
