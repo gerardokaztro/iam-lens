@@ -13,10 +13,13 @@ Pega una política, compara dos o carga el inventario de IAM de una cuenta, y ob
 | Herramienta | Qué te dice |
 |---|---|
 | **Analizador de riesgos** | Detecta `Action: "*"`, servicios completos sobre `Resource: "*"` y rutas documentadas de escalación de privilegios (por ejemplo `iam:PassRole` + `ec2:RunInstances`). Cada hallazgo enlaza a la fuente que lo documenta. |
-| **Diff de políticas** | Compara una política A (actual) con una B (propuesta) y lista los permisos (acción × recurso) que se ganan o se pierden. Útil en PRs de IaC. |
-| **Explicador de condiciones** | Traduce los bloques `Condition` a lenguaje simple: "esto permite X solo si Y". |
+| **Diff de seguridad** | Compara una política A (actual) con una B (propuesta) por permisos efectivos: expande los comodines, agrupa por nivel de acceso y muestra las rutas de escalación que se abren o se cierran, los recursos que se amplían y las condiciones o `Deny` que se quitan. Útil en PRs de IaC. |
+| **Condiciones** | Traduce los bloques `Condition` a lenguaje simple con la semántica de AWS (`ForAllValues`, `ForAnyValue`, `IfExists`, `Null`, operadores negados) y avisa de errores comunes, cada uno con su fuente en la documentación de AWS. |
 | **Blast radius** | Muestra qué servicios toca la política y con qué nivel de acceso: List, Read, Write, Permissions management o Tagging. |
 | **Modo cuenta** | Carga el inventario de IAM de una cuenta y muestra, por identidad, las rutas de escalación que se arman sumando todas sus políticas y asumiendo roles. Ver [Modo cuenta](#modo-cuenta). |
+| **Plan de Terraform** | Lee `terraform show -json` y muestra qué cambia en IAM: el diff de cada política, las rutas que se abren o se cierran por identidad y lo que no se puede evaluar. Ver [En la terminal y en tu CI](#en-la-terminal-y-en-tu-ci). |
+
+Cada resultado se puede exportar como Markdown para pegarlo en un PR.
 
 ### Privacidad
 
@@ -27,7 +30,9 @@ La página tiene una Content Security Policy con `connect-src 'none'`, así que 
 El analizador es una ayuda de revisión, no un evaluador de IAM. Antes de apoyarte en un resultado, ten en cuenta que:
 
 - Las herramientas de políticas evalúan la política pegada **de forma aislada**. Una identidad puede completar una ruta de escalación con permisos que vienen de otras políticas: para eso está el [modo cuenta](#modo-cuenta).
-- **Ignora `Deny`**, `NotAction`, `Resource` y `Condition` al buscar rutas de escalación. Un `Allow` de `iam:CreatePolicyVersion` se marca aunque tenga una condición o un `Deny` aparte.
+- **Condiciones:** solo evalúa `iam:PassedToService` (contra el servicio de cada ruta, según pathfinding.cloud). Un hallazgo que depende de cualquier otra condición se mantiene, marcado como "condicionado: no evaluado" y con la condición explicada: IAM Lens no conoce el contexto de la solicitud.
+- **`Deny`:** uno sin condición sobre `Resource: "*"` quita la acción. Un `Deny` con condición o con recurso acotado no la quita, pero el hallazgo lo menciona.
+- **`NotAction`:** concede todas las acciones de la tabla de Policy Sentry salvo las listadas, y genera su propio hallazgo. **`Resource` acotado:** no quita hallazgos (podría ocultar rutas reales); se muestra como alcance.
 - Una acción que no está en la tabla de Policy Sentry se muestra como "Sin clasificar" en Blast radius. No se le adivina un nivel.
 - Los niveles de acceso vienen de Policy Sentry porque da un nivel único por acción, se basa en la documentación de AWS y es reproducible (la tabla está fijada a un commit). En 27 acciones su nivel no coincide con el de la referencia oficial de AWS; en 13 de ellas AWS las considera de mayor impacto (por ejemplo, `organizations:AttachPolicy` figura como Write y AWS la trata como administración de permisos). `scripts/validate-access-levels.py` las lista una por una.
 - La severidad solo se asigna cuando una fuente la define para ese conjunto exacto de permisos. Si no, el hallazgo queda como "Sin severidad".
@@ -59,7 +64,7 @@ El `--query` deja solo la versión vigente de cada política administrada. En un
 
 **Precauciones.** El archivo describe todos los permisos de tu cuenta: es información sensible aunque no contenga credenciales. IAM Lens lo procesa solo en el navegador, sin red ni almacenamiento, y la pestaña pide un reconocimiento explícito antes de habilitar la carga (no se guarda: se pide en cada visita). Aun así, tú eres responsable del archivo: genéralo preferentemente en una cuenta de pruebas, no lo compartas, bórralo al terminar y, para mayor seguridad, usa una [copia local](#cómo-correrlo-localmente) sin conexión a internet. Nunca cargues el archivo en un sitio que no puedas verificar. Para probar sin exportar nada, la pestaña trae una cuenta de ejemplo ficticia.
 
-**Qué no ve.** El archivo no incluye SCP de Organizations ni resource policies (S3, KMS, etc.), y las `Condition` no se evalúan: el resultado son **caminos posibles**, no confirmados. Si el camino pasa por una trust policy o un permiso con condiciones, el hallazgo lo avisa. Las sentencias con `NotAction` se omiten.
+**Qué no ve.** El archivo no incluye SCP de Organizations ni resource policies (S3, KMS, etc.), y las `Condition` no se evalúan: el resultado son **caminos posibles**, no confirmados. Si el camino pasa por una trust policy o un permiso con condiciones, el hallazgo lo avisa. Las sentencias con `NotAction` se evalúan: en un `Allow` conceden todo lo que no listan; en un `Deny` sin condición sobre `"*"`, niegan todo lo que no listan; en un permissions boundary, permiten todo lo que no listan.
 
 **Diferencias deliberadas con cloud-audit**, que es la fuente de los métodos laterales:
 
@@ -71,6 +76,27 @@ El `--query` deja solo la versión vigente de cada política administrada. En un
 | Permissions boundary | Se ignora | Se aplica: el boundary también debe permitir cada acción | AWS evalúa la intersección de los dos; el archivo trae el boundary |
 
 Por eso los resultados pueden diferir de los de cloud-audit en esos casos. Los roles de servicio de AWS (`/aws-service-role/`) se omiten, igual que en cloud-audit.
+
+## En la terminal y en tu CI
+
+El mismo motor del sitio corre como CLI y como GitHub Action, sin dependencias y sin llamadas de red. Sirve para revisar cada `terraform plan` en un PR y bloquear el merge si abre rutas de escalación.
+
+```bash
+terraform plan -out=tfplan && terraform show -json tfplan > plan.json
+node cli/iam-lens.js plan.json --format md --fail-on high
+```
+
+```yaml
+- uses: gerardokaztro/iam-lens@<sha>
+  with:
+    plan: plan.json
+```
+
+- [docs/cli.md](docs/cli.md): instalación, entradas, opciones, códigos de salida y cómo hacer que Node bloquee la red.
+- [docs/github-actions.md](docs/github-actions.md): workflow completo, comentario opcional en el PR, permisos y garantías.
+- [docs/otros-ci.md](docs/otros-ci.md): GitLab CI, Bitbucket Pipelines, AWS CodeBuild y Jenkins.
+
+**Cuidado con el plan en JSON:** Terraform muestra ahí en texto plano los valores marcados como sensibles. IAM Lens no los copia al reporte, pero no subas `plan.json` como artefacto. Antes de pegarlo en el sitio, pásalo por `scripts/plan-filter.jq`, que deja solo lo que IAM Lens lee. CloudFormation no está soportado por ahora: su formato habitual es YAML con etiquetas propias y las funciones intrínsecas dejan valores sin resolver.
 
 ## Cómo correrlo localmente
 
@@ -93,7 +119,7 @@ Abre http://localhost:8000. También funciona abriendo `public/index.html` direc
 
 ### Auditar el código
 
-Todo lo que se publica está en `public/`. Son unas 1.000 líneas de JavaScript propio, sin dependencias ni paso de build. Este comando no debería imprimir nada, porque el sitio no usa ninguna API de red ni de almacenamiento:
+Todo lo que se publica está en `public/`. Son unas 3.000 líneas de JavaScript propio, sin dependencias ni paso de build. Este comando no debería imprimir nada, porque el sitio no usa ninguna API de red ni de almacenamiento:
 
 ```bash
 grep -rnE "fetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|document\.cookie" public/js
@@ -124,10 +150,20 @@ public/                       # lo único que se publica
   js/data/access-levels.js    # nivel de acceso por acción IAM (generado)
   js/data/privesc-patterns.js # patrones de escalación y métodos laterales (generado)
   js/data/account-example.js  # cuenta de ejemplo ficticia para el modo cuenta (escrita a mano)
+  js/data/condition-keys.js   # claves de condición y su tipo (generado)
+  js/engine/                  # motor sin DOM, compartido con la CLI y la Action:
+                              #   core, conditions, policy, diff, terraform, detect, report-md
+cli/                          # CLI (iam-lens.js) y GitHub Action (action.js); cargan public/js con vm (no se publica)
+action.yml  package.json      # definición de la Action y de la CLI para npx (sin dependencias)
+docs/                         # guías de la CLI, GitHub Actions y otros CI
 tests/                        # pruebas de lógica, renderizado y navegador (no se publica)
+  fixtures/terraform/         # planes reales de prueba, generados con generate.sh (credenciales falsas, sin llamar a AWS)
 scripts/                      # generador de los datos (no se publica)
   build-data.py  privesc_lib.py
   validate-access-levels.py   # compara la tabla de niveles de acceso con la referencia de AWS
+  validate-condition-keys.py  # compara las claves de condición globales con la página de AWS
+  plan-filter.jq              # deja de un plan de Terraform solo lo que IAM Lens lee
+  data/global-condition-keys.json  # claves de condición globales con su texto en castellano (se editan a mano)
   stamp-assets.py             # agrega ?v=<hash> a los scripts y estilos de los HTML (correr antes de publicar)
   data/own-patterns.json      # patrones propios de IAM Lens (se editan a mano)
   data/curation.json          # exclusiones con motivo
@@ -164,6 +200,7 @@ fetch_at "$S/cloud-audit"   https://github.com/gebalamariusz/cloud-audit.git    
 fetch_at "$S/pacu"          https://github.com/RhinoSecurityLabs/pacu.git       7dd34aa0856b2a964763a70be9dc9d78abc08a81
 
 python3 scripts/build-data.py access-levels --policy-sentry "$S/policy_sentry"
+python3 scripts/build-data.py condition-keys --policy-sentry "$S/policy_sentry"
 python3 scripts/build-data.py privesc --pathfinding "$S/pathfinding" --cloud-audit "$S/cloud-audit" --pacu "$S/pacu" --policy-sentry "$S/policy_sentry"
 python3 scripts/build-data.py notices --policy-sentry "$S/policy_sentry" --pathfinding "$S/pathfinding" --cloud-audit "$S/cloud-audit" --pacu "$S/pacu"
 ```
@@ -189,6 +226,7 @@ AWS no publica un nivel único por acción, sino indicadores que pueden coincidi
 
 ## De dónde salen los datos
 
+- **Condiciones**: semántica de los operadores y avisos de la [guía de IAM de AWS](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html) y de las [verificaciones de IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-reference-policy-checks.html); tipo de cada clave global de la [página de claves globales de AWS](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html) y de cada clave de servicio, de Policy Sentry.
 - **Blast radius**: nivel de acceso de cada acción, de [Policy Sentry](https://github.com/salesforce/policy_sentry) (Salesforce, MIT), que a su vez compila la documentación de AWS [Actions, resources, and condition keys](https://docs.aws.amazon.com/service-authorization/latest/reference/).
 - **Analizador**: patrones de [pathfinding.cloud](https://pathfinding.cloud) (Datadog, Apache-2.0), [cloud-audit](https://github.com/gebalamariusz/cloud-audit) (Mariusz Gebala, MIT) y [Pacu](https://github.com/RhinoSecurityLabs/pacu) (Rhino Security Labs, BSD-3-Clause), más los patrones propios de IAM Lens. Cada patrón lleva sus fuentes.
 

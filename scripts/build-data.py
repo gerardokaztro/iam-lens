@@ -682,7 +682,8 @@ def build_notices(args):
             ("Commit", "<code>%s</code> (%s)" % (e(al["commit"]), e(al["commitDate"]))),
             ("Uso", e("Nivel de acceso (List, Read, Write, Permissions management, Tagging) de %d acciones IAM de %d servicios, "
                       "en public/js/data/access-levels.js (solo nombre en minúscula y nivel; sin descripciones). Además, el tipo de recurso y el formato de ARN "
-                      "de cada acción usada por los patrones, en public/js/data/privesc-patterns.js, para el modo cuenta." % (al["actions"], al["services"]))),
+                      "de cada acción usada por los patrones, en public/js/data/privesc-patterns.js, para el modo cuenta. Y el nombre y el tipo "
+                      "de dato de cada clave de condición de servicio, en public/js/data/condition-keys.js (sin descripciones)." % (al["actions"], al["services"]))),
             ("Origen", e("Policy Sentry compila esa base desde la documentación de AWS «Actions, resources, and condition keys for AWS services» ") +
                        link("https://docs.aws.amazon.com/service-authorization/latest/reference/") +
                        e(" y aplica sus correcciones de access-level-overrides.yml, ya incluidas en el archivo usado.")),

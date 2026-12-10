@@ -1,0 +1,13 @@
+{
+  "name": "iam-lens",
+  "version": "0.3.0",
+  "description": "Revisa políticas IAM, planes de Terraform y cuentas de AWS sin conexión: riesgos, condiciones, blast radius y diff de seguridad.",
+  "license": "MIT",
+  "author": "Gerardo Castro",
+  "homepage": "https://iam-lens.amplify.app/",
+  "repository": { "type": "git", "url": "git+https://github.com/gerardokaztro/iam-lens.git" },
+  "private": true,
+  "bin": { "iam-lens": "cli/iam-lens.js" },
+  "files": ["cli/", "public/js/", "action.yml", "scripts/plan-filter.jq", "LICENSE", "README.md"],
+  "engines": { "node": ">=22" }
+}

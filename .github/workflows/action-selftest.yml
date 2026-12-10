@@ -1,0 +1,78 @@
+# Prueba la GitHub Action de IAM Lens (action.yml) con los planes de ejemplo de tests/fixtures/terraform.
+# No usa secretos, no llama a AWS y solo necesita leer el repositorio.
+name: Prueba de la Action
+
+on:
+  pull_request:
+    paths:
+      - action.yml
+      - package.json
+      - cli/**
+      - public/js/**
+      - scripts/plan-filter.jq
+      - tests/**
+      - .github/workflows/action-selftest.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pruebas del motor, la CLI y la Action
+        run: |
+          node --version
+          for t in tests/test-*.js; do echo "== $t"; node "$t"; done
+
+      - name: IAM Lens sobre un plan con cambios
+        id: lens
+        uses: ./
+        with:
+          plan: tests/fixtures/terraform/update.plan.json
+
+      - name: Verificar los outputs
+        env:
+          KIND: ${{ steps.lens.outputs.kind }}
+          CRIT: ${{ steps.lens.outputs.crit }}
+          HIGH: ${{ steps.lens.outputs.high }}
+          WIDENS: ${{ steps.lens.outputs.widens }}
+          FAILED: ${{ steps.lens.outputs.failed }}
+          REPORT: ${{ steps.lens.outputs.report-path }}
+        run: |
+          echo "kind=$KIND crit=$CRIT high=$HIGH widens=$WIDENS failed=$FAILED"
+          test "$KIND" = plan
+          test "$CRIT" = 1
+          test "$HIGH" = 2
+          test "$WIDENS" = true
+          test "$FAILED" = false
+          test -s "$REPORT"
+          grep -q "IAM Lens · terraform plan" "$REPORT"
+          if grep -q 999988887777 "$REPORT"; then echo "El ID de cuenta debía quedar oculto"; exit 1; fi
+
+      - name: fail-on high tiene que fallar
+        id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          plan: tests/fixtures/terraform/update.plan.json
+          fail-on: high
+          report-path: gate.md
+          summary: "false"
+
+      - name: Verificar que el paso anterior falló
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+        run: test "$OUTCOME" = failure
+
+      - name: Plan filtrado con scripts/plan-filter.jq
+        uses: ./
+        with:
+          plan: tests/fixtures/terraform/create.filtered.plan.json
+          report-path: filtered.md

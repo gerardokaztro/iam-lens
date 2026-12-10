@@ -18,8 +18,11 @@
   // ---------- escape ----------
   function maskIds(s, opts){ return opts && opts.maskAccountIds ? s.replace(/(^|[^0-9])\d{8}(\d{4})(?![0-9])/g, "$1********$2") : s; }
   // Valor no confiable -> `código` (una línea, sin acentos graves que cierren el bloque, | escapado para tablas).
+  // Caracteres de control y de dirección bidi (Trojan Source): fuera, para que un nombre no altere la terminal ni el texto.
+  const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+  function clean(v){ return String(v === undefined || v === null ? "" : v).replace(/[\r\n\t]+/g, " ").replace(CONTROL, ""); }
   function code(v, opts){
-    let s = maskIds(String(v === undefined || v === null ? "" : v), opts).replace(/[\r\n\t]+/g, " ");
+    let s = maskIds(clean(v), opts);
     if (s.length > MAX_VALUE) s = s.slice(0, MAX_VALUE) + "…";
     s = s.replace(/`/g, "ˋ").replace(/\|/g, "\\|");
     return "`" + (s || " ") + "`";
@@ -290,5 +293,15 @@
     return md;
   }
 
-  E.report = { toMarkdown, code, text };
+  // Título en texto plano (para la terminal): sin Markdown y sin caracteres de control.
+  function plainTitle(f, opts){
+    let t;
+    if (f.kind === "lateral") t = "Puede llegar a un rol administrador: " + Array.from(f.hops || []).join(" -> ");
+    else if (f.id === "AssumeRole:WildcardTrust") t = "El rol confía en cualquiera (Principal \"*\")";
+    else if (f.id === "AssumeRole:CrossAccountRoot") t = "El rol confía en la raíz de otra cuenta, " + f.external;
+    else t = f.title || f.id;
+    return maskIds(clean(t), opts);
+  }
+
+  E.report = { toMarkdown, code, text, plainTitle, clean, SEV };
 })();

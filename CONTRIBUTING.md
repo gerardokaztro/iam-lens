@@ -58,6 +58,9 @@ Incluye en el PR los archivos generados (`public/js/data/privesc-patterns.js`, `
 - El modo cuenta nunca guarda el archivo ni el reconocimiento del aviso: sin `localStorage`, `sessionStorage` ni cookies. Para probarlo usa la cuenta de ejemplo ficticia (`public/js/data/account-example.js`); no subas exports reales a issues, PRs ni pruebas.
 - Si cambias algo en `public/js/`, `public/styles.css` o los datos generados, corre `python3 scripts/stamp-assets.py` para actualizar las versiones (`?v=`) en los HTML. `tests/test-assets.js` lo verifica.
 - La lógica del modo cuenta vive en `public/js/account-engine.js`, sin acceso al DOM. Sus casos están en `tests/test-account.js`, con cuentas ficticias.
+- La lógica de políticas, condiciones, diff, plan de Terraform y reporte Markdown vive en `public/js/engine/`, también sin DOM. El sitio, la CLI y la GitHub Action ejecutan esos mismos archivos, así que no pueden usar APIs del navegador ni de Node. Sus pruebas son `tests/test-engine-*.js` y `tests/test-cli.js`.
+- El motor nunca devuelve HTML: devuelve texto o partes con tipo (`text`, `op`, `key`, `val`) y el render escapa. En el reporte Markdown, todo valor que viene de la entrada va como código (`report.code()`); `tests/test-engine-report.js` lo verifica con entradas hostiles.
+- Los planes de prueba de `tests/fixtures/terraform/` se generan con `tests/fixtures/terraform/generate.sh` (Terraform, credenciales falsas y sin llamar a AWS). No los edites a mano.
 - Ejecuta los tests (abajo) y prueba el cambio en el navegador con las cinco pestañas antes de abrir el PR.
 
 ## Tests

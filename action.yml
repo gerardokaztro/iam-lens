@@ -1,0 +1,64 @@
+name: IAM Lens
+description: Revisa cambios de IAM (terraform plan, políticas o un export de cuenta) sin conexión y deja el reporte en el resumen del job.
+author: Gerardo Castro
+branding:
+  icon: shield
+  color: orange
+
+# Guía: docs/github-actions.md. La Action no hace llamadas de red ni usa ningún token.
+inputs:
+  plan:
+    description: Ruta al plan de Terraform en JSON (terraform show -json tfplan > plan.json).
+    required: false
+  policy:
+    description: Ruta a una política IAM en JSON.
+    required: false
+  compare:
+    description: Con policy, ruta a la versión anterior de la política (diff de seguridad).
+    required: false
+  account:
+    description: Ruta a un export de aws iam get-account-authorization-details.
+    required: false
+  fail-on:
+    description: Falla el paso si hay hallazgos de este nivel o más. crit, high, med, na o none.
+    required: false
+    default: none
+  mask-account-ids:
+    description: Oculta los IDs de cuenta en el reporte (deja los últimos 4 dígitos). Recomendado en repos públicos.
+    required: false
+    default: "true"
+  account-id:
+    description: ID de tu cuenta (12 dígitos), para distinguir trust policies de tu cuenta y de otras en un plan.
+    required: false
+  report-path:
+    description: Dónde dejar el reporte en Markdown, relativo al workspace.
+    required: false
+    default: iam-lens-report.md
+  summary:
+    description: Escribe el reporte en el resumen del job (GITHUB_STEP_SUMMARY).
+    required: false
+    default: "true"
+  max-length:
+    description: Largo máximo del reporte en caracteres (por defecto cabe en un comentario de PR).
+    required: false
+    default: "60000"
+outputs:
+  report-path:
+    description: Ruta absoluta del reporte en Markdown.
+  kind:
+    description: Qué se analizó. policy, diff, plan o account.
+  crit:
+    description: Hallazgos críticos que cuentan para fail-on.
+  high:
+    description: Hallazgos altos que cuentan para fail-on.
+  med:
+    description: Hallazgos medios que cuentan para fail-on.
+  na:
+    description: Hallazgos sin severidad que cuentan para fail-on.
+  widens:
+    description: true si el cambio amplía el acceso (plan y diff).
+  failed:
+    description: true si hubo hallazgos sobre el umbral de fail-on.
+runs:
+  using: node24
+  main: cli/action.js
