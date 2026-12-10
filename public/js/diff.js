@@ -1,72 +1,60 @@
-// ================= TAB 2: DIFF =================
+// ================= DIFF DE POLÍTICAS =================
+// Motor (diffPolicies) + render (renderHtml). Sin acceso al DOM: lo conecta js/workspace.js.
 (function(){
-  const { norm, expandActions, expandList, parseOrThrow, esc } = window.IAMLens;
-
+  const { norm, expandActions, expandList, esc, icon, statementsOf } = window.IAMLens;
+  // Pares "acción → recurso" de los Allow de la política. La clave "a  →  r" decide qué es igual y qué cambia.
   function statementKeySet(policy){
-    // produce a set of "action|resource" pairs for Allow statements, plus raw action set
-    const pairs = new Set();
-    const statements = Array.isArray(policy.Statement) ? policy.Statement : [policy.Statement];
-    statements.forEach(stmt => {
+    const pairs = new Map();
+    statementsOf(policy).forEach(stmt => {
       if (!stmt || stmt.Effect !== "Allow") return;
       const actions = expandActions(stmt.Action);
       const resources = expandList(stmt.Resource).map(norm);
       actions.forEach(a => {
-        (resources.length ? resources : ["(sin resource)"]).forEach(r => pairs.add(a + "  →  " + r));
+        (resources.length ? resources : ["(sin resource)"]).forEach(r => pairs.set(a + "  →  " + r, { a, r }));
       });
     });
     return pairs;
   }
-
-  function renderDiff(setA, setB){
-    const added = [...setB].filter(x => !setA.has(x)).sort();
-    const removed = [...setA].filter(x => !setB.has(x)).sort();
-    const unchanged = [...setA].filter(x => setB.has(x));
-    const results = document.getElementById("d-results");
-    let html = `<div class="summary">
-      <div class="stat"><div class="n" style="color:var(--add)">+${added.length}</div><div class="l">Permisos ganados</div></div>
-      <div class="stat"><div class="n" style="color:var(--rem)">−${removed.length}</div><div class="l">Permisos perdidos</div></div>
-      <div class="stat"><div class="n">${unchanged.length}</div><div class="l">Sin cambios</div></div>
-    </div>`;
-    if (added.length === 0 && removed.length === 0) {
-      html += `<div class="empty-ok">✅ Ambas políticas otorgan exactamente los mismos permisos (action × resource).</div>`;
-    } else {
-      if (added.length) {
-        html += `<div class="diffgroup"><h3>Ganados en B</h3>` +
-          added.map(x => `<div class="diffline added"><span class="sym">+</span><span>${esc(x)}</span></div>`).join("") + `</div>`;
-      }
-      if (removed.length) {
-        html += `<div class="diffgroup"><h3>Perdidos respecto a A</h3>` +
-          removed.map(x => `<div class="diffline removed"><span class="sym">−</span><span>${esc(x)}</span></div>`).join("") + `</div>`;
-      }
-    }
-    results.innerHTML = html;
-    results.style.display = "block";
+  // Riesgos que aparecen en B y no estaban en A (se comparan por título: cada patrón y cada wildcard tiene el suyo).
+  function newRisks(polA, polB){
+    const an = window.IAMLens.analyzer;
+    if (!an) return [];
+    const before = new Set(an.analyzeRisk(polA).map(f => f.title));
+    return an.analyzeRisk(polB).filter(f => !before.has(f.title));
   }
-
-  const D_A_EXAMPLE = { Version:"2012-10-17", Statement:[
-    { Effect:"Allow", Action:["s3:GetObject","s3:ListBucket"], Resource:["arn:aws:s3:::mi-bucket","arn:aws:s3:::mi-bucket/*"] }
-  ]};
-  const D_B_EXAMPLE = { Version:"2012-10-17", Statement:[
-    { Effect:"Allow", Action:["s3:GetObject","s3:ListBucket","s3:PutObject","s3:DeleteObject"], Resource:["arn:aws:s3:::mi-bucket","arn:aws:s3:::mi-bucket/*"] }
-  ]};
-
-  document.getElementById("d-example").addEventListener("click", () => {
-    document.getElementById("d-a").value = JSON.stringify(D_A_EXAMPLE, null, 2);
-    document.getElementById("d-b").value = JSON.stringify(D_B_EXAMPLE, null, 2);
-  });
-  document.getElementById("d-clear").addEventListener("click", () => {
-    document.getElementById("d-a").value = ""; document.getElementById("d-b").value = "";
-    document.getElementById("d-results").style.display = "none";
-    document.getElementById("d-err").style.display = "none";
-  });
-  document.getElementById("d-run").addEventListener("click", () => {
-    const errEl = document.getElementById("d-err"); errEl.style.display = "none";
-    const rawA = document.getElementById("d-a").value.trim();
-    const rawB = document.getElementById("d-b").value.trim();
-    if (!rawA || !rawB) { errEl.textContent = "Pega las dos políticas (A y B) para compararlas."; errEl.style.display = "block"; document.getElementById("d-results").style.display = "none"; return; }
-    let polA, polB;
-    try { polA = parseOrThrow(rawA); } catch(e){ errEl.textContent = "Política A inválida: " + e.message; errEl.style.display = "block"; document.getElementById("d-results").style.display = "none"; return; }
-    try { polB = parseOrThrow(rawB); } catch(e){ errEl.textContent = "Política B inválida: " + e.message; errEl.style.display = "block"; document.getElementById("d-results").style.display = "none"; return; }
-    renderDiff(statementKeySet(polA), statementKeySet(polB));
-  });
+  function diffPolicies(polA, polB){
+    const A = statementKeySet(polA), B = statementKeySet(polB);
+    const gained = [...B.keys()].filter(k => !A.has(k)).sort().map(k => B.get(k));
+    const lost = [...A.keys()].filter(k => !B.has(k)).sort().map(k => A.get(k));
+    const same = [...A.keys()].filter(k => B.has(k));
+    const svcOf = x => x.a.indexOf(":") > 0 ? x.a.slice(0, x.a.indexOf(":")) : x.a;
+    const gainedBySvc = {}, lostBySvc = {};
+    gained.forEach(x => (gainedBySvc[svcOf(x)] = gainedBySvc[svcOf(x)] || []).push(x));
+    lost.forEach(x => (lostBySvc[svcOf(x)] = lostBySvc[svcOf(x)] || []).push(x));
+    return { gained, lost, same, gainedBySvc, lostBySvc, newRisks: newRisks(polA, polB) };
+  }
+  // ---------- Render ----------
+  const SEV_CLASS = { crit: "critical", high: "high", med: "medium", na: "none" };
+  const SEV_LABEL = { crit: "Crítico", high: "Alto", med: "Medio", na: "Sin severidad" };
+  const row = (cls, sign, x) => `<div class="dl ${cls}"><span class="sg">${sign}</span><span class="a" title="${esc(x.a)}">${esc(x.a)}</span><span class="r" title="${esc(x.r)}">${esc(x.r)}</span></div>`;
+  function renderHtml(d){
+    const svcs = [...new Set([...Object.keys(d.gainedBySvc), ...Object.keys(d.lostBySvc)])].sort();
+    const n = d.newRisks.length;
+    const sum = `<div class="dsum"><div class="dpill add"><b>+${d.gained.length}</b><span>permisos ganados</span></div>` +
+      `<div class="dpill del"><b>−${d.lost.length}</b><span>permisos perdidos</span></div>` +
+      `<div class="dpill"><b class="muted">${d.same.length}</b><span>sin cambios</span></div>` +
+      (n ? `<div class="dpill risk"><b>${n}</b><span>riesgo${n > 1 ? "s" : ""} nuevo${n > 1 ? "s" : ""}</span></div>` : "") + `</div>`;
+    const risks = n ? `<div class="fl">` + d.newRisks.map(f =>
+      `<div class="fi"><div class="fi-h static"><span class="sev ${SEV_CLASS[f.sev]}"><i></i>${SEV_LABEL[f.sev]}</span>` +
+      `<span class="fi-t">${esc(f.title)}<small>Aparece en B${f.actions && f.actions.length ? " · " + esc(f.actions.join(" + ")) : ""}</small></span><span></span><span></span></div></div>`).join("") + `</div>` : "";
+    const changes = !svcs.length
+      ? `<div class="ok-state">${icon("check")}<div><b>Sin cambios de permisos</b><span class="fg2">Ambas políticas otorgan exactamente los mismos permisos (acción × recurso).</span></div></div>`
+      : svcs.map(s => {
+        const g = d.gainedBySvc[s] || [], l = d.lostBySvc[s] || [];
+        return `<div class="dgrp"><div class="dgrp-h"><span class="svc-btn static">${esc(s)}</span><span class="muted">${g.length ? "+" + g.length : ""} ${l.length ? "−" + l.length : ""}</span></div>` +
+          g.map(x => row("add", "+", x)).join("") + l.map(x => row("del", "−", x)).join("") + `</div>`;
+      }).join("");
+    return `<div class="stack">${sum}${risks}${changes}</div>`;
+  }
+  window.IAMLens.diff = { statementKeySet, diffPolicies, renderHtml };
 })();

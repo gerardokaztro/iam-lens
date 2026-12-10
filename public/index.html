@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Garantía técnica de "cero red": solo scripts/estilos propios, y connect-src 'none' bloquea fetch/XHR/WebSocket. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'none'; img-src 'self'; form-action 'none'; base-uri 'none'">
 <title>IAM Lens — Herramientas IAM, sin backend</title>
 <meta name="description" content="Analizador de riesgos, diff, explicador de condiciones, blast radius y modo cuenta para IAM de AWS. Todo corre en tu navegador, sin backend.">
 <meta name="theme-color" content="#0B0F1A">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://iam-lens.amplify.app/">
 <meta property="og:type" content="website">
@@ -27,205 +27,80 @@
 <meta name="twitter:description" content="Analiza, compara y explica políticas IAM, o revisa una cuenta completa. Todo corre en tu navegador: nada se envía ni se guarda.">
 <meta name="twitter:image" content="https://iam-lens.amplify.app/og-image.png?v=c2d80ccee2">
 <meta name="twitter:image:alt" content="IAM Lens: herramientas IAM, sin backend. Analizador de riesgos, diff, condiciones, blast radius y modo cuenta.">
-<link rel="stylesheet" href="styles.css?v=b16bc10810">
+<link rel="stylesheet" href="styles.css?v=c673e55eed">
+<script src="js/theme-init.js?v=470627943c"></script>
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
-<header class="site-header">
-  <div class="in">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><defs><linearGradient id="lg-r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7E47"/><stop offset="1" stop-color="#FFB04A"/></linearGradient><linearGradient id="lg-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A2236"/><stop offset="1" stop-color="#0B0F1A"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lg-b)"/><rect x=".5" y=".5" width="63" height="63" rx="14.5" fill="none" stroke="#fff" stroke-opacity=".12"/><circle cx="28" cy="28" r="13" fill="none" stroke="url(#lg-r)" stroke-width="6"/><path d="M38.5 38.5 51 51" stroke="#66CFEB" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="28" r="3" fill="#66CFEB"/></svg>
-      <span>IAM Lens</span>
+<header class="top">
+  <div class="logo"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg-r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7E47"/><stop offset="1" stop-color="#FFB04A"/></linearGradient><linearGradient id="lg-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A2236"/><stop offset="1" stop-color="#0B0F1A"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lg-b)"/><rect x=".5" y=".5" width="63" height="63" rx="14.5" fill="none" stroke="#fff" stroke-opacity=".12"/><circle cx="28" cy="28" r="13" fill="none" stroke="url(#lg-r)" stroke-width="6"/><path d="M38.5 38.5 51 51" stroke="#66CFEB" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="28" r="3" fill="#66CFEB"/></svg><span>IAM Lens</span></div>
+  <span class="local" title="Nada se envía ni se guarda en ningún servidor"><i></i><span class="hide-sm">100% en tu navegador</span><span class="sr-only"> — nada se envía ni se guarda en ningún servidor</span></span>
+  <div class="top-sp">
+    <div class="ws-modes" id="ws-modes" role="tablist" aria-label="Modo">
+      <button type="button" role="tab" id="mode-tab-policy" data-mode="policy" aria-selected="true" tabindex="0" aria-controls="mode-policy" aria-label="Política: riesgos, condiciones y blast radius" title="Riesgos, condiciones y blast radius"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1"/><path d="M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1"/></svg><span class="m-t"><b>Política</b><small>Riesgos, condiciones y blast radius</small></span></button>
+      <button type="button" role="tab" id="mode-tab-diff" data-mode="diff" aria-selected="false" tabindex="-1" aria-controls="mode-diff" aria-label="Diff: compara a contra b" title="Compara A contra B"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg><span class="m-t"><b>Diff</b><small>Compara A contra B</small></span></button>
+      <button type="button" role="tab" id="mode-tab-account" data-mode="account" aria-selected="false" tabindex="-1" aria-controls="mode-account" aria-label="Cuenta: quién puede escalar" title="Quién puede escalar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="m-t"><b>Cuenta</b><small>Quién puede escalar</small></span></button>
     </div>
-    <nav class="nav" aria-label="Enlaces del proyecto">
-      <a href="https://roadtocloudsec.la/" target="_blank" rel="noopener noreferrer" aria-label="Blog Road to CloudSec">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14.5"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
-        <span>Blog</span>
-      </a>
-      <a href="https://github.com/gerardokaztro/iam-lens" target="_blank" rel="noopener noreferrer" aria-label="Código en GitHub">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
-        <span>Código en GitHub</span>
-      </a>
-    </nav>
   </div>
+  <nav class="top-links nav" aria-label="Enlaces del proyecto">
+    <a class="ibtn" href="https://roadtocloudsec.la/" target="_blank" rel="noopener noreferrer" aria-label="Blog Road to CloudSec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg><span class="hide-sm">Blog</span></a>
+    <a class="ibtn" href="https://github.com/gerardokaztro/iam-lens" target="_blank" rel="noopener noreferrer" aria-label="Código en GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg><span class="hide-sm">GitHub</span></a>
+    <div class="theme-sw" role="group" aria-label="Tema">
+      <button type="button" id="theme-dark" aria-label="Oscuro" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+      <button type="button" id="theme-light" aria-label="Claro" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
+    </div>
+  </nav>
 </header>
-<div class="wrap app">
-  <main id="main">
-  <section class="hero">
-    <div class="eyebrow">Revisa antes de aplicar</div>
-    <h1>Herramientas IAM, <span class="grad">sin backend</span></h1>
-    <p class="sub">Pega una política, compara dos o carga el inventario de IAM de una cuenta, y obtén el análisis al instante. Pensado para revisar permisos antes de aplicarlos: en un PR, en tu IaC o antes de dar de alta un acceso.</p>
-    <div class="chips">
-      <span class="chip badge-local"><span class="dot" aria-hidden="true"></span>100% en tu navegador — nada se envía ni se guarda en ningún servidor</span>
-      <span class="chip">Código abierto · MIT</span>
-      <span class="chip">Sin rastreo</span>
+<main id="main">
+  <h1 class="sr-only">IAM Lens — Herramientas IAM, sin backend</h1>
+
+  <!-- ============ MODO POLÍTICA: Riesgos · Condiciones · Blast radius ============ -->
+  <section class="ws" id="mode-policy" role="tabpanel" aria-labelledby="mode-tab-policy">
+    <div id="ed-policy"></div>
+    <div class="ws-r">
+      <div class="ws-tabs" id="ws-tabs" role="tablist" aria-label="Resultados">
+        <button type="button" role="tab" id="tab-risk" data-sub="risk" aria-selected="true" tabindex="0" aria-controls="ws-body" class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>Riesgos<span class="cnt" id="cnt-risk" hidden></span></button>
+        <button type="button" role="tab" id="tab-cond" data-sub="cond" aria-selected="false" tabindex="-1" aria-controls="ws-body" class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>Condiciones<span class="cnt" id="cnt-cond" hidden></span></button>
+        <button type="button" role="tab" id="tab-blast" data-sub="blast" aria-selected="false" tabindex="-1" aria-controls="ws-body" class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>Blast radius<span class="cnt" id="cnt-blast" hidden></span></button>
+      </div>
+      <div class="ws-body" id="ws-body" role="tabpanel" aria-labelledby="tab-risk" tabindex="0"></div>
+      <div class="sr-only" id="ws-live" role="status" aria-live="polite"></div>
     </div>
   </section>
-  <div class="tabs" role="tablist" aria-label="Herramientas IAM">
-    <button class="tab active" role="tab" id="tab-analyzer" aria-controls="panel-analyzer" aria-selected="true" tabindex="0" data-tab="analyzer" aria-labelledby="tab-analyzer-t" aria-describedby="tab-analyzer-h">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M12 8v4.5M12 15.5v.01"/></svg></span>
-      <span class="tab-text"><span class="tab-title" id="tab-analyzer-t">Analizador de riesgos</span><span class="tab-hint" id="tab-analyzer-h">Wildcards y escalación de privilegios</span></span>
-      <span class="n" aria-hidden="true">01</span>
-    </button>
-    <button class="tab" role="tab" id="tab-diff" aria-controls="panel-diff" aria-selected="false" tabindex="-1" data-tab="diff" aria-labelledby="tab-diff-t" aria-describedby="tab-diff-h">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M12 2v20"/></svg></span>
-      <span class="tab-text"><span class="tab-title" id="tab-diff-t">Diff de políticas</span><span class="tab-hint" id="tab-diff-h">Qué permisos se ganan o se pierden</span></span>
-      <span class="n" aria-hidden="true">02</span>
-    </button>
-    <button class="tab" role="tab" id="tab-cond" aria-controls="panel-cond" aria-selected="false" tabindex="-1" data-tab="cond" aria-labelledby="tab-cond-t" aria-describedby="tab-cond-h">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 3H2l8 9.5V19l4 2v-8.5L22 3z"/></svg></span>
-      <span class="tab-text"><span class="tab-title" id="tab-cond-t">Explicador de condiciones</span><span class="tab-hint" id="tab-cond-h">Bloques Condition en lenguaje simple</span></span>
-      <span class="n" aria-hidden="true">03</span>
-    </button>
-    <button class="tab" role="tab" id="tab-blast" aria-controls="panel-blast" aria-selected="false" tabindex="-1" data-tab="blast" aria-labelledby="tab-blast-t" aria-describedby="tab-blast-h">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg></span>
-      <span class="tab-text"><span class="tab-title" id="tab-blast-t">Blast radius</span><span class="tab-hint" id="tab-blast-h">Servicios y nivel de acceso</span></span>
-      <span class="n" aria-hidden="true">04</span>
-    </button>
-    <button class="tab" role="tab" id="tab-account" aria-controls="panel-account" aria-selected="false" tabindex="-1" data-tab="account" aria-labelledby="tab-account-t" aria-describedby="tab-account-h">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.8M17.5 14.2A5.5 5.5 0 0 1 20.5 19"/></svg></span>
-      <span class="tab-text"><span class="tab-title" id="tab-account-t">Modo cuenta</span><span class="tab-hint" id="tab-account-h">Quién puede escalar en una cuenta</span></span>
-      <span class="n" aria-hidden="true">05</span>
-    </button>
-  </div>
 
-  <!-- ============ TAB 1: ANALYZER ============ -->
-  <div class="panel active" id="panel-analyzer" role="tabpanel" aria-labelledby="tab-analyzer" tabindex="0">
-    <div class="panel-head">
-      <h2>Analizador de riesgos</h2>
-      <p class="sub">Detecta wildcards peligrosos y <span id="a-count">68</span> patrones documentados de escalación de privilegios. Cada hallazgo enlaza a su fuente. La política se evalúa de forma aislada: una identidad puede completar una ruta con permisos que tenga en otras políticas.</p>
-    </div>
-    <div class="card">
-      <div class="editor">
-        <div class="editor-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="fname" aria-hidden="true">policy.json</span></div>
-        <textarea id="a-input" aria-label="Política IAM a analizar (JSON)" spellcheck="false" placeholder='{
-  "Version": "2012-10-17",
-  "Statement": [
-    { "Effect": "Allow", "Action": "iam:PassRole", "Resource": "*" }
-  ]
-}'></textarea>
-      </div>
-      <div class="row">
-        <button class="btn-primary" id="a-analyze" aria-keyshortcuts="Control+Enter Meta+Enter"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg><span>Analizar política</span></button>
-        <button class="btn-ghost" id="a-example"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Cargar ejemplo riesgoso</span></button>
-        <button class="btn-ghost" id="a-clear"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Limpiar</span></button>
-        <span class="kbd-hint" aria-hidden="true"></span>
-      </div>
-      <div class="err" id="a-err" role="alert"></div>
-    </div>
-    <div class="results" id="a-results" aria-live="polite">
-      <div class="summary" id="a-summary"></div>
-      <div id="a-list"></div>
-    </div>
-  </div>
-
-  <!-- ============ TAB 2: DIFF ============ -->
-  <div class="panel" id="panel-diff" role="tabpanel" aria-labelledby="tab-diff" tabindex="0">
-    <div class="panel-head">
-      <h2>Diff de políticas</h2>
+  <!-- ============ MODO DIFF ============ -->
+  <section class="ws-wide" id="mode-diff" role="tabpanel" aria-labelledby="mode-tab-diff" hidden>
+    <div class="tool-h">
+      <span class="eyebrow">02 / 05 · Qué permisos se ganan o se pierden</span>
+      <h2 class="h-tool">Diff de políticas</h2>
       <p class="sub">Pega la política actual y la propuesta (por ejemplo, antes y después de un PR de IaC) para ver exactamente qué permisos se ganan o se pierden.</p>
     </div>
-    <div class="card">
-      <div class="cols2">
-        <div class="editor">
-          <div class="editor-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="fname" aria-hidden="true">politica-a.json</span><span class="ab a">A · actual</span></div>
-          <textarea id="d-a" aria-label="Política A, actual (JSON)" spellcheck="false" placeholder='Pega la política actual…'></textarea>
-        </div>
-        <div class="editor">
-          <div class="editor-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="fname" aria-hidden="true">politica-b.json</span><span class="ab b">B · propuesta</span></div>
-          <textarea id="d-b" aria-label="Política B, nueva (JSON)" spellcheck="false" placeholder='Pega la política propuesta…'></textarea>
-        </div>
-      </div>
-      <div class="row">
-        <button class="btn-primary" id="d-run" aria-keyshortcuts="Control+Enter Meta+Enter"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg><span>Comparar</span></button>
-        <button class="btn-ghost" id="d-example"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Cargar ejemplo</span></button>
-        <button class="btn-ghost" id="d-clear"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Limpiar</span></button>
-        <span class="kbd-hint" aria-hidden="true"></span>
-      </div>
-      <div class="err" id="d-err" role="alert"></div>
-    </div>
-    <div class="results" id="d-results" aria-live="polite"></div>
-  </div>
+    <div class="two"><div id="ed-diff-a"></div><div id="ed-diff-b"></div></div>
+    <div id="diff-body"></div>
+    <div class="sr-only" id="diff-live" role="status" aria-live="polite"></div>
+  </section>
 
-  <!-- ============ TAB 3: CONDITION EXPLAINER ============ -->
-  <div class="panel" id="panel-cond" role="tabpanel" aria-labelledby="tab-cond" tabindex="0">
-    <div class="panel-head">
-      <h2>Explicador de condiciones</h2>
-      <p class="sub">Pega una política con bloques <code>Condition</code> y obtén su traducción en lenguaje simple: «esto permite X solo si Y».</p>
-    </div>
-    <div class="card">
-      <div class="editor">
-        <div class="editor-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="fname" aria-hidden="true">policy.json</span></div>
-        <textarea id="c-input" aria-label="Política IAM con condiciones (JSON)" spellcheck="false" placeholder='{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": "s3:GetObject",
-      "Resource": "arn:aws:s3:::mi-bucket/*",
-      "Condition": {
-        "StringEquals": { "aws:PrincipalOrgID": "o-abc123" },
-        "IpAddress": { "aws:SourceIp": "190.12.0.0/16" }
-      }
-    }
-  ]
-}'></textarea>
-      </div>
-      <div class="row">
-        <button class="btn-primary" id="c-run" aria-keyshortcuts="Control+Enter Meta+Enter"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg><span>Explicar</span></button>
-        <button class="btn-ghost" id="c-example"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Cargar ejemplo</span></button>
-        <button class="btn-ghost" id="c-clear"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Limpiar</span></button>
-        <span class="kbd-hint" aria-hidden="true"></span>
-      </div>
-      <div class="err" id="c-err" role="alert"></div>
-    </div>
-    <div class="results" id="c-results" aria-live="polite"></div>
-  </div>
-
-  <!-- ============ TAB 4: BLAST RADIUS ============ -->
-  <div class="panel" id="panel-blast" role="tabpanel" aria-labelledby="tab-blast" tabindex="0">
-    <div class="panel-head">
-      <h2>Calculadora de blast radius</h2>
-      <p class="sub">Pega una política para ver qué servicios toca y con qué nivel de acceso: List, Read, Write, Permisos o Tagging. Sirve para dimensionar el impacto antes de aprobar un acceso.</p>
-    </div>
-    <div class="card">
-      <div class="editor">
-        <div class="editor-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="fname" aria-hidden="true">policy.json</span></div>
-        <textarea id="b-input" aria-label="Política IAM para blast radius (JSON)" spellcheck="false" placeholder='Pega una política IAM…'></textarea>
-      </div>
-      <div class="row">
-        <button class="btn-primary" id="b-run" aria-keyshortcuts="Control+Enter Meta+Enter"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg><span>Calcular blast radius</span></button>
-        <button class="btn-ghost" id="b-example"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Cargar ejemplo</span></button>
-        <button class="btn-ghost" id="b-clear"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Limpiar</span></button>
-        <span class="kbd-hint" aria-hidden="true"></span>
-      </div>
-      <div class="err" id="b-err" role="alert"></div>
-    </div>
-    <div class="results" id="b-results" aria-live="polite"></div>
-  </div>
-  <!-- ============ TAB 5: MODO CUENTA ============ -->
-  <div class="panel" id="panel-account" role="tabpanel" aria-labelledby="tab-account" tabindex="0">
-    <div class="panel-head">
-      <h2>Modo cuenta</h2>
+  <!-- ============ MODO CUENTA ============ -->
+  <section class="ws-wide" id="mode-account" role="tabpanel" aria-labelledby="mode-tab-account" hidden>
+    <div class="tool-h">
+      <span class="eyebrow">05 / 05 · Quién puede escalar en una cuenta</span>
+      <h2 class="h-tool">Modo cuenta</h2>
       <p class="sub">Carga el inventario de IAM de una cuenta y ve, por identidad, quién puede escalar privilegios y cómo: sumando los permisos de todas sus políticas y siguiendo los roles que puede asumir.</p>
     </div>
-    <div class="acc-strip" id="acc-strip" role="status" hidden>
-      <span><b>Archivo sensible:</b> bórralo al terminar. Nada sale de tu navegador.</span>
-      <button class="btn-ghost" id="acc-clear" type="button">Limpiar</button>
-    </div>
-    <section class="card acc-gate" id="acc-gate" aria-labelledby="acc-gate-t">
-      <h3 id="acc-gate-t">Usa este modo con precaución</h3>
-      <p>El archivo que cargas describe todos los permisos de tu cuenta: es información sensible aunque no contenga credenciales. IAM Lens lo procesa solo en tu navegador y no lo envía ni lo guarda, pero tú eres responsable del archivo.</p>
-      <ul>
-        <li>Genéralo con un rol de solo lectura (por ejemplo, con la política <code>SecurityAudit</code>), preferentemente en una cuenta de pruebas.</li>
-        <li>No lo compartas y bórralo al terminar.</li>
-        <li>Para mayor seguridad, usa una <a href="https://github.com/gerardokaztro/iam-lens#c%C3%B3mo-correrlo-localmente" target="_blank" rel="noopener noreferrer">copia local de IAM Lens</a> sin conexión a internet.</li>
-        <li>Nunca cargues este archivo en un sitio que no puedas verificar.</li>
-      </ul>
-      <p class="acc-cmd-l" id="acc-cmd-l">Comando recomendado. Deja solo la versión vigente de cada política, así el archivo pesa mucho menos:</p>
-      <div class="acc-cmd" role="group" aria-labelledby="acc-cmd-l">
-        <div class="acc-cmd-bar"><span>Terminal</span><button class="acc-copy" id="acc-copy" type="button" aria-describedby="acc-cmd-l"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="acc-copy-t">Copiar</span></button></div>
-        <pre><code id="acc-cmd-code">aws iam get-account-authorization-details --output json --query '{
+    <div class="stack" id="acc-intake">
+      <section class="gate" id="acc-gate" aria-labelledby="acc-gate-t">
+        <h3 id="acc-gate-t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>Usa este modo con precaución</h3>
+        <p>El archivo que cargas describe todos los permisos de tu cuenta: es información sensible aunque no contenga credenciales. IAM Lens lo procesa solo en tu navegador y no lo envía ni lo guarda, pero tú eres responsable del archivo.</p>
+        <ul>
+          <li>Genéralo con un rol de solo lectura (por ejemplo, con la política <code>SecurityAudit</code>), preferentemente en una cuenta de pruebas.</li>
+          <li>No lo compartas y bórralo al terminar.</li>
+          <li>Para mayor seguridad, usa una <a href="https://github.com/gerardokaztro/iam-lens#c%C3%B3mo-correrlo-localmente" target="_blank" rel="noopener noreferrer">copia local de IAM Lens</a> sin conexión a internet.</li>
+          <li>Nunca cargues este archivo en un sitio que no puedas verificar.</li>
+        </ul>
+        <p class="cmd-l" id="acc-cmd-l"><b>Comando recomendado.</b> Deja solo la versión vigente de cada política, así el archivo pesa mucho menos:</p>
+        <div class="term" role="group" aria-labelledby="acc-cmd-l">
+          <div class="term-h"><span>Terminal</span><button type="button" class="btn quiet" id="acc-copy" aria-describedby="acc-cmd-l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span id="acc-copy-t">Copiar</span></button></div>
+          <pre><code id="acc-cmd-code">aws iam get-account-authorization-details --output json --query '{
     UserDetailList: UserDetailList,
     GroupDetailList: GroupDetailList,
     RoleDetailList: RoleDetailList,
@@ -234,26 +109,22 @@
       PolicyVersionList: PolicyVersionList[?IsDefaultVersion]
     }
   }' &gt; cuenta.json</code></pre>
-      </div>
-      <label class="acc-check"><input type="checkbox" id="acc-ack"> <span>Entiendo que el archivo describe todos los permisos de mi cuenta y que soy responsable de él.</span></label>
-    </section>
-    <div class="card acc-load locked" id="acc-load">
-      <label class="acc-drop" id="acc-drop" for="acc-file" aria-disabled="true">
-        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-        <span class="acc-drop-t">Arrastra aquí <code>cuenta.json</code> o haz clic para elegirlo</span>
-        <span class="acc-drop-h">Se lee en tu navegador. Marca la casilla del aviso para habilitarlo.</span>
+        </div>
+        <label class="check"><input type="checkbox" id="acc-ack"><span>Entiendo que el archivo describe todos los permisos de mi cuenta y que soy responsable de él.</span></label>
+      </section>
+      <label class="drop dis" id="acc-drop" for="acc-file" aria-disabled="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+        <b>Arrastra aquí <code>cuenta.json</code> o haz clic para elegirlo</b>
+        <span class="muted" id="acc-drop-h">Marca la casilla del aviso para habilitarlo.</span>
         <input type="file" id="acc-file" accept=".json,application/json" disabled>
       </label>
-      <div class="row">
-        <button class="btn-ghost" id="acc-example" type="button" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Cargar cuenta de ejemplo (ficticia)</span></button>
-        <span class="acc-status" id="acc-status" role="status" aria-live="polite"></span>
-      </div>
-      <div class="err" id="acc-err" role="alert"></div>
+      <div class="row-act"><button type="button" class="btn quiet" id="acc-example" disabled>Cargar cuenta de ejemplo (ficticia)</button><span class="muted" id="acc-status" role="status" aria-live="polite"></span></div>
+      <div class="err-box" id="acc-err" role="alert" hidden></div>
     </div>
-    <div class="results" id="acc-results" aria-live="polite"></div>
-  </div>
-  </main>
-  <footer>
+    <div class="stack" id="acc-results" aria-live="polite" hidden></div>
+  </section>
+</main>
+  <footer class="foot">
     <p>Hecho para la Comunidad de AWS LATAM con ❤️ · Tus políticas no se envían ni se guardan: todo se procesa en tu navegador.</p>
     <p id="credits">Datos de
       <a href="https://github.com/salesforce/policy_sentry" target="_blank" rel="noopener noreferrer">Policy Sentry</a>,
@@ -262,19 +133,19 @@
       <a href="https://github.com/RhinoSecurityLabs/pacu" target="_blank" rel="noopener noreferrer">Pacu</a>
       · <a href="third-party-notices.html">Licencias y créditos</a></p>
   </footer>
-</div>
-<script src="js/shared.js?v=8b2eab67d2"></script>
+<script src="js/shared.js?v=ffc97dadde"></script>
 <script src="js/data/access-levels.js?v=8cb0cf82b8"></script>
 <script src="js/data/privesc-patterns.js?v=355ca5de03"></script>
-<script src="js/analyzer.js?v=3fada98b4e"></script>
-<script src="js/diff.js?v=32cc5193bd"></script>
-<script src="js/conditions.js?v=d61e50e6a2"></script>
-<script src="js/blast-radius.js?v=0233c40451"></script>
+<script src="js/analyzer.js?v=5f57f6ab41"></script>
+<script src="js/conditions.js?v=c4b88cf248"></script>
+<script src="js/blast-radius.js?v=d53d04c511"></script>
+<script src="js/diff.js?v=59583a274f"></script>
 <script src="js/data/account-example.js?v=8f121c3801"></script>
-<script src="js/account-engine.js?v=cfe0eb6b48"></script>
-<script src="js/account.js?v=f361d14580"></script>
-<script src="js/app.js?v=6c9b2d8da7"></script>
-<script src="js/ui.js?v=a88e6e7a6b"></script>
+<script src="js/account-engine.js?v=c513c3377f"></script>
+<script src="js/editor.js?v=d3fc1cd2c5"></script>
+<script src="js/workspace.js?v=3ea68fc223"></script>
+<script src="js/account.js?v=9798ab3c51"></script>
+<script src="js/app.js?v=9a8d0cc413"></script>
 <noscript><p class="noscript">Esta herramienta necesita JavaScript habilitado para analizar políticas. No se envía ningún dato.</p></noscript>
 </body>
 </html>

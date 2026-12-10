@@ -53,15 +53,17 @@ Incluye en el PR los archivos generados (`public/js/data/privesc-patterns.js`, `
 
 ## Cambios en el código
 
-- El sitio es estático y sin dependencias. No agregues librerías, ni un paso de build, ni llamadas de red. La CSP usa `connect-src 'none'` y es una garantía de privacidad del proyecto.
-- Todo texto que venga de la política pegada o del archivo del modo cuenta (nombres de usuarios, roles y políticas) debe pasar por `esc()` (en `public/js/shared.js`) antes de insertarse como HTML. `tests/test-escape.js` lo verifica para Diff y Condiciones, y `tests/e2e.js` para el modo cuenta.
+- El sitio es estático y sin dependencias. No agregues librerías, ni un paso de build, ni llamadas de red. La CSP usa `connect-src 'none'` y es una garantía de privacidad del proyecto. La única ampliación permitida es `font-src 'self'` (las fuentes están en `public/fonts/`); no hay scripts inline: lo que debe correr antes del primer pintado va en un archivo, como `public/js/theme-init.js`.
+- Los íconos son SVG inline (trazo de 1.75 px, `viewBox` de 24) y salen de `public/js/shared.js`. No agregues librerías de íconos.
+- Nada se guarda, tampoco las preferencias: el tema arranca según `prefers-color-scheme` y el interruptor cambia solo la sesión actual. Lo mismo para el modo activo, la pestaña de resultados y los filtros.
+- Todo texto que venga de la política pegada o del archivo del modo cuenta (nombres de usuarios, roles y políticas) debe pasar por `esc()` (en `public/js/shared.js`) antes de insertarse como HTML. Eso incluye el resaltado de sintaxis del editor (`public/js/editor.js` escapa cada fragmento antes de envolverlo en un `<span>`). `tests/test-escape.js` lo verifica para Diff, Condiciones, el editor y el analizador; `tests/test-blast-render.js` para Blast radius, y `tests/e2e.js` para el modo cuenta.
 - El modo cuenta nunca guarda el archivo ni el reconocimiento del aviso: sin `localStorage`, `sessionStorage` ni cookies. Para probarlo usa la cuenta de ejemplo ficticia (`public/js/data/account-example.js`); no subas exports reales a issues, PRs ni pruebas.
 - Si cambias algo en `public/js/`, `public/styles.css` o los datos generados, corre `python3 scripts/stamp-assets.py` para actualizar las versiones (`?v=`) en los HTML. `tests/test-assets.js` lo verifica.
 - La lógica del modo cuenta vive en `public/js/account-engine.js`, sin acceso al DOM. Sus casos están en `tests/test-account.js`, con cuentas ficticias.
 - La lógica de políticas, condiciones, diff, plan de Terraform y reporte Markdown vive en `public/js/engine/`, también sin DOM. El sitio, la CLI y la GitHub Action ejecutan esos mismos archivos, así que no pueden usar APIs del navegador ni de Node. Sus pruebas son `tests/test-engine-*.js` y `tests/test-cli.js`.
 - El motor nunca devuelve HTML: devuelve texto o partes con tipo (`text`, `op`, `key`, `val`) y el render escapa. En el reporte Markdown, todo valor que viene de la entrada va como código (`report.code()`); `tests/test-engine-report.js` lo verifica con entradas hostiles.
 - Los planes de prueba de `tests/fixtures/terraform/` se generan con `tests/fixtures/terraform/generate.sh` (Terraform, credenciales falsas y sin llamar a AWS). No los edites a mano.
-- Ejecuta los tests (abajo) y prueba el cambio en el navegador con las cinco pestañas antes de abrir el PR.
+- Ejecuta los tests (abajo) y prueba el cambio en el navegador con los cuatro modos (Política, Diff, Plan y Cuenta), en tema oscuro y claro y en pantalla angosta (390 px), antes de abrir el PR.
 
 ## Tests
 

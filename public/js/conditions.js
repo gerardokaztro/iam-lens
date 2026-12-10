@@ -1,6 +1,7 @@
-// ================= TAB 3: CONDITION EXPLAINER =================
+// ================= EXPLICADOR DE CONDICIONES =================
+// Motor (explain) + render (renderHtml). Sin acceso al DOM: lo conecta js/workspace.js.
 (function(){
-  const { expandList, parseOrThrow, esc } = window.IAMLens;
+  const { expandList, esc, icon, statementsOf, stmtLabel } = window.IAMLens;
 
   const OP_PHRASES = {
     "stringequals": "es exactamente",
@@ -31,62 +32,56 @@
     "aws:requestedregion": "la región solicitada"
   };
 
+  // Cada operador de cada Condition es una cláusula: { label, verb, vals, op, key }.
+  // label/verb son texto plano (null cuando no hay frase conocida: se muestra el nombre real en mono).
   function explainConditionBlock(condition){
-    const lines = [];
+    const clauses = [];
     Object.keys(condition).forEach(op => {
-      const opKey = op.toLowerCase();
-      const phrase = OP_PHRASES[opKey] || `cumple el operador <b>${esc(op)}</b>`;
       const inner = condition[op];
+      if (!inner || typeof inner !== "object") return;
       Object.keys(inner).forEach(key => {
-        const keyLabel = KEY_PHRASES[key.toLowerCase()] || `<b>${esc(key)}</b>`;
-        const vals = expandList(inner[key]);
-        const valStr = vals.map(v => `<b>${esc(v)}</b>`).join(" o ");
-        lines.push(`${keyLabel} <span class="op">${phrase}</span> ${valStr}`);
+        clauses.push({
+          op, key,
+          verb: OP_PHRASES[op.toLowerCase()] || null,
+          label: KEY_PHRASES[key.toLowerCase()] || null,
+          vals: expandList(inner[key]).map(String)
+        });
       });
     });
-    return lines;
+    return clauses;
   }
-
-  function renderConditions(policy){
-    const statements = Array.isArray(policy.Statement) ? policy.Statement : [policy.Statement];
-    const results = document.getElementById("c-results");
-    let html = "";
-    statements.forEach((stmt, idx) => {
-      if (!stmt) return;
-      const actions = esc(expandList(stmt.Action).join(", ") || "(sin action)");
-      const resources = esc(expandList(stmt.Resource).join(", ") || "(sin resource)");
-      const effect = stmt.Effect || "Allow";
-      html += `<div class="cond-card"><div class="stmthead">Statement ${idx} — ${esc(effect)} · ${actions} · ${resources}</div>`;
-      if (!stmt.Condition || Object.keys(stmt.Condition).length === 0) {
-        html += `<div class="nocond">Sin bloque Condition: este permiso aplica siempre que la acción y el recurso coincidan, sin restricciones adicionales.</div>`;
-      } else {
-        const lines = explainConditionBlock(stmt.Condition);
-        html += `<div class="cond-sentence">Esto <b>${effect === "Deny" ? "deniega" : "permite"}</b> ${actions} solo si:<br>` +
-          lines.map(l => `&nbsp;&nbsp;• ${l}`).join("<br>") + `</div>`;
-      }
-      html += `</div>`;
+  // Un elemento por statement CON Condition. Los que no la tienen no aparecen.
+  function explain(policy){
+    const out = [];
+    statementsOf(policy).forEach((stmt, idx) => {
+      if (!stmt || !stmt.Condition || Object.keys(stmt.Condition).length === 0) return;
+      out.push({ idx, sid: stmtLabel(stmt, idx), effect: stmt.Effect === "Deny" ? "Deny" : "Allow", rawEffect: stmt.Effect || "Allow",
+        actions: expandList(stmt.Action).map(String), resources: expandList(stmt.Resource).map(String),
+        clauses: explainConditionBlock(stmt.Condition) });
     });
-    results.innerHTML = html;
-    results.style.display = "block";
+    return out;
   }
-
-  const C_EXAMPLE = { Version:"2012-10-17", Statement:[
-    { Effect:"Allow", Action:"s3:GetObject", Resource:"arn:aws:s3:::mi-bucket/*",
-      Condition: { StringEquals: { "aws:PrincipalOrgID": "o-abc123" }, IpAddress: { "aws:SourceIp": "190.12.0.0/16" } } }
-  ]};
-  document.getElementById("c-example").addEventListener("click", () => { document.getElementById("c-input").value = JSON.stringify(C_EXAMPLE, null, 2); });
-  document.getElementById("c-clear").addEventListener("click", () => {
-    document.getElementById("c-input").value = "";
-    document.getElementById("c-results").style.display = "none";
-    document.getElementById("c-err").style.display = "none";
-  });
-  document.getElementById("c-run").addEventListener("click", () => {
-    const errEl = document.getElementById("c-err"); errEl.style.display = "none";
-    const raw = document.getElementById("c-input").value.trim();
-    if (!raw) { errEl.textContent = "Pega una política IAM en formato JSON."; errEl.style.display = "block"; document.getElementById("c-results").style.display = "none"; return; }
-    let policy;
-    try { policy = parseOrThrow(raw); }
-    catch(e){ errEl.textContent = e.message.startsWith('No se') ? e.message : "JSON inválido: " + e.message; errEl.style.display = "block"; document.getElementById("c-results").style.display = "none"; return; }
-    renderConditions(policy);
-  });
+  // ---------- Render ----------
+  const v = t => `<span class="v">${esc(t)}</span>`;
+  const join = vals => vals.map((x, i) => (i > 0 ? (i === vals.length - 1 ? " o " : ", ") : "") + v(x)).join("");
+  const labelHtml = c => c.label ? esc(c.label) : v(c.key);
+  const verbHtml = c => c.verb ? `<span class="op">${esc(c.verb)}</span>` : `cumple el operador ${v(c.op)}`;
+  function renderHtml(policy){
+    const stmts = statementsOf(policy);
+    const items = explain(policy);
+    if (!items.length) {
+      return `<div class="note">${icon("info")}<div>Esta política no tiene bloques Condition. Sus ${stmts.length} statement${stmts.length === 1 ? "" : "s"} aplican siempre que la acción y el recurso coincidan, sin restricciones adicionales.</div></div>`;
+    }
+    return `<div class="stack">` + items.map(x => {
+      const acts = x.actions.length > 3 ? x.actions.slice(0, 2).join(", ") + " y " + (x.actions.length - 2) + " más" : (x.actions.join(", ") || "(sin action)");
+      const res = x.resources.length ? (x.resources.join(", ") === "*" ? "todos los recursos" : x.resources.join(", ")) : "(sin resource)";
+      const sentence = (x.effect === "Allow" ? "Esto permite " : "Esto deniega ") + v(acts) + " sobre " + v(res) + " <em>solo si</em> " +
+        x.clauses.map((c, i) => (i > 0 ? "<em> y </em>" : "") + labelHtml(c) + " " + verbHtml(c) + " " + join(c.vals)).join("");
+      return `<div class="card cx" data-stmt="${x.idx}"><div class="cx-h"><span class="eff ${x.effect}">${x.effect === "Allow" ? "Permite" : "Deniega"}</span><span class="code">${esc(x.sid)}</span></div>` +
+        `<p class="sentence">${sentence}.</p><div class="clauses">` + x.clauses.map((c, i) =>
+          `<div class="clause"><span class="num">${i + 1}</span><div><div>${labelHtml(c)} ${verbHtml(c)} ${join(c.vals)}</div>` +
+          `<div class="raw">${esc(c.op)} · ${esc(c.key)}</div></div></div>`).join("") + `</div></div>`;
+    }).join("") + `</div>`;
+  }
+  window.IAMLens.conditions = { explain, renderHtml };
 })();

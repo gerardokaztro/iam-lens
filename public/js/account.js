@@ -1,19 +1,19 @@
-// ================= TAB 5: MODO CUENTA (pantalla) =================
+// ================= MODO CUENTA (pantalla) =================
 // El archivo se lee en el navegador con la API de archivos: no hay red (CSP connect-src 'none') ni almacenamiento.
+// Los diagramas de ruta, el recorrido paso a paso y "Qué haría un atacante" salen de account-engine.js: acá solo se pintan.
 (function(){
-  const { esc } = window.IAMLens;
+  const { esc, icon } = window.IAMLens;
   const E = window.IAMLens.accountEngine;
   const DATA = window.IAMLensData && window.IAMLensData.privesc;
   const SRC = {};
   ((DATA && DATA.meta.sources) || []).forEach(s => { SRC[s.key] = s; });
   const MAX_BYTES = 200 * 1024 * 1024;
   const $ = id => document.getElementById(id);
-  const ack = $("acc-ack"), gate = $("acc-gate"), load = $("acc-load"), strip = $("acc-strip"), file = $("acc-file");
-  const drop = $("acc-drop"), exampleBtn = $("acc-example"), clearBtn = $("acc-clear"), errEl = $("acc-err");
-  const results = $("acc-results"), status = $("acc-status");
+  const ack = $("acc-ack"), intake = $("acc-intake"), file = $("acc-file"), drop = $("acc-drop"), exampleBtn = $("acc-example");
+  const errEl = $("acc-err"), results = $("acc-results"), status = $("acc-status"), dropHint = $("acc-drop-h");
   if (!ack || !E) return;
-
   const SEV_LABEL = { crit: "Crítico", high: "Alto", med: "Medio", na: "Sin severidad" };
+  const SEV_CLASS = { crit: "critical", high: "high", med: "medium", na: "none" };
   const LATERAL_TEXT = {
     "AssumeRole:Direct": { title: "Puede asumir un rol administrador",
       fix: "Restringir sts:AssumeRole a los roles que la identidad necesita y revisar la trust policy del rol administrador." },
@@ -24,26 +24,6 @@
     "AssumeRole:CrossAccountRoot": { title: "Una cuenta externa puede asumir este rol",
       fix: "Confiar en roles concretos de la cuenta externa en vez de su raíz y exigir sts:ExternalId cuando corresponda." },
   };
-
-  function setAck(on){
-    ack.checked = on;
-    gate.hidden = on;
-    strip.hidden = !on;
-    load.classList.toggle("locked", !on);
-    file.disabled = !on; exampleBtn.disabled = !on;
-    drop.setAttribute("aria-disabled", on ? "false" : "true");
-  }
-  function showError(msg){
-    errEl.textContent = msg; errEl.style.display = "block";
-    results.style.display = "none"; results.innerHTML = ""; status.textContent = "";
-  }
-  function reset(){
-    view = null;
-    file.value = ""; results.innerHTML = ""; results.style.display = "none";
-    errEl.style.display = "none"; status.textContent = "";
-    setAck(false);
-    ack.focus();
-  }
 
   function srcLink(ref){
     const i = ref.indexOf(":"), key = ref.slice(0, i), id = ref.slice(i + 1), s = SRC[key];
@@ -60,7 +40,7 @@
               : " · Severidad: ninguna fuente la define para este conjunto de permisos";
     return `<div class="src">Fuente: ${(f.src || []).map(srcLink).join(" · ")}${sev}</div>`;
   }
-  const condNote = f => f.conditions ? `<div class="acc-cond">Hay condiciones en el camino: IAM Lens no las evalúa. Verifica si se cumplen.</div>` : "";
+  const condNote = f => f.conditions ? `<div class="note warn">${icon("alert")}<div>Hay condiciones en el camino: IAM Lens no las evalúa. Verifica si se cumplen.</div></div>` : "";
 
   // ---------- diagrama de la ruta ----------
   // Resultado de un patrón según su categoría de pathfinding.cloud (definiciones de su SCHEMA.md).
@@ -263,102 +243,144 @@
     const r = f.perms[0].res;
     return r.type ? `→ <span class="acc-dim">${esc(r.service + ":" + r.type)}</span>` : "";
   }
-  function rowHtml(f, i, j){
-    return `<details class="finding acc-f ${f.sev}" data-k="${i}:${j}"><summary>
-        <span class="pill ${f.sev}">${SEV_LABEL[f.sev]}</span><span class="acc-ft">${esc(titleOf(f))}</span><span class="acc-to">${targetLine(f)}</span>
-      </summary><div class="acc-fb"></div></details>`;
-  }
 
+  // ---------- Composición: resumen + lista de identidades + detalle ----------
   const PAGE = 50;
   const SEVS = ["crit", "high", "med", "na"];
-  let view = null; // estado de la lista: identidades con hallazgos, búsqueda, severidades activas y límite visible
-
-  function paint(){
-    const list = $("acc-list");
-    if (!view || !list) return;
-    const v = view.q;
-    const vis = [];
-    view.items.forEach((idn, i) => {
-      const fs = [];
-      idn.findings.forEach((f, j) => { if (view.sev.has(f.sev)) fs.push([f, j]); });
-      if (fs.length && (!v || idn.name.toLowerCase().indexOf(v) !== -1)) vis.push([idn, i, fs]);
-    });
-    const shown = vis.slice(0, view.limit);
-    list.innerHTML = shown.map(([idn, i, fs]) => `<section class="acc-id" data-name="${esc(idn.name.toLowerCase())}">
-        <h3><span class="pill list">${idn.type === "user" ? "Usuario" : "Rol"}</span> <span title="${esc(idn.arn)}">${esc(idn.name)}</span>
-          <span class="acc-count">${fs.length} hallazgo${fs.length === 1 ? "" : "s"}</span></h3>
-        ${fs.map(([f, j]) => rowHtml(f, i, j)).join("")}</section>`).join("");
-    const rest = vis.length - shown.length;
+  const RANK = { admin: 0, crit: 1, high: 2, med: 3, na: 4, ok: 5 };
+  let view = null; // { res, label, ids, q, on:Set, limit, sel, open:Set }
+  function statusOf(i){
+    if (i.admin) return "admin";
+    if (!i.findings.length) return "ok";
+    return i.findings.reduce((w, f) => SEVS.indexOf(f.sev) < SEVS.indexOf(w) ? f.sev : w, "na");
+  }
+  const badge = st => st === "admin" ? '<span class="sev admin"><i></i>Admin</span>'
+    : st === "ok" ? '<span class="sev ok"><i></i>Sin rutas</span>' : `<span class="sev ${SEV_CLASS[st]}"><i></i>${SEV_LABEL[st]}</span>`;
+  const typeEs = t => t === "user" ? "Usuario" : "Rol";
+  const metaLine = i => typeEs(i.type) + " · " + (i.admin ? "acceso total" : i.findings.length ? i.findings.length + (i.findings.length === 1 ? " ruta" : " rutas") : "sin rutas");
+  function visible(i){
+    const st = statusOf(i);
+    if (st === "admin") return view.on.has("admin");
+    if (st === "ok") return view.on.has("ok");
+    return i.findings.some(f => view.on.has(f.sev));
+  }
+  function listHtml(){
+    const q = view.q;
+    const vis = view.ids.filter(i => visible(i) && (!q || i.name.toLowerCase().indexOf(q) !== -1));
+    const shown = vis.slice(0, view.limit), rest = vis.length - shown.length;
+    view.vis = vis;
+    return { vis, shown, rest, html: shown.map(i => { const k = view.ids.indexOf(i);
+      return `<button type="button" class="idr${k === view.sel ? " sel" : ""}" data-i="${k}" aria-current="${k === view.sel ? "true" : "false"}" title="${esc(i.arn)}">` +
+        `<span class="ic">${icon(i.type === "role" ? "role" : "user")}</span><span><div class="nm">${esc(i.name)}</div><div class="meta">${metaLine(i)}</div></span>${badge(statusOf(i))}</button>`; }).join("") };
+  }
+  function findingRow(f, j, idn){
+    const open = view.open.has(j);
+    return `<div class="fi${open ? " open" : ""}"><button type="button" class="fi-h" data-j="${j}" aria-expanded="${open ? "true" : "false"}">` +
+      `<span class="sev ${SEV_CLASS[f.sev]}"><i></i>${SEV_LABEL[f.sev]}</span><span class="fi-t">${esc(titleOf(f))}</span><span class="acc-to">${targetLine(f)}</span>${icon("chev", "chev")}</button>` +
+      (open ? `<div class="fi-b wide">${bodyHtml(f, idn)}</div>` : "") + `</div>`;
+  }
+  function detailHtml(){
+    const idn = view.ids[view.sel];
+    if (!idn) return `<div class="acc-none">Elige una identidad de la lista.</div>`;
+    let h = `<div><div class="eyebrow">${typeEs(idn.type)}</div><h3>${esc(idn.name)}</h3><div class="acc-arn">${esc(idn.arn)}</div></div>`;
+    if (idn.admin) h += `<div class="note warn">${icon("alert")}<div>Esta identidad ya tiene acceso total (administrador): no necesita escalar privilegios.</div></div>`;
+    else if (!idn.findings.length) h += `<div class="ok-state">${icon("check")}<div><b>Sin rutas de escalación</b><span class="fg2">Sumando sus ${idn.policies.length} política${idn.policies.length === 1 ? "" : "s"} y los roles que puede asumir, no completa ningún patrón conocido.</span></div></div>`;
+    else {
+      h += `<div class="acc-bar"><div class="eyebrow">${idn.findings.length} ruta${idn.findings.length === 1 ? "" : "s"} de escalación</div>` +
+        `<div class="acc-bulk"><button type="button" class="btn" id="acc-expand">Expandir todo</button><button type="button" class="btn" id="acc-collapse">Contraer todo</button></div></div>` +
+        `<div class="fl">${idn.findings.map((f, j) => findingRow(f, j, idn)).join("")}</div>`;
+    }
+    if (idn.policies.length) h += `<div class="acc-pol"><div class="eyebrow dim">Políticas evaluadas</div><div class="chips">${idn.policies.map(p => `<span class="chip">${esc(p)}</span>`).join("")}</div></div>`;
+    return h;
+  }
+  function paintList(){
+    const L = listHtml();
+    $("acc-list").innerHTML = L.html;
     const more = $("acc-more");
-    more.hidden = rest <= 0;
-    more.textContent = `Mostrar ${Math.min(PAGE, rest)} más (quedan ${rest} identidad${rest === 1 ? "" : "es"})`;
-    $("acc-none").hidden = vis.length !== 0;
-    $("acc-showing").textContent = vis.length ? `Mostrando ${shown.length} de ${vis.length} identidad${vis.length === 1 ? "" : "es"} con rutas.` : "";
+    more.hidden = L.rest <= 0;
+    more.textContent = `Mostrar ${Math.min(PAGE, L.rest)} más (quedan ${L.rest} identidad${L.rest === 1 ? "" : "es"})`;
+    $("acc-none").hidden = L.vis.length !== 0;
+    $("acc-showing").textContent = L.vis.length ? `Mostrando ${L.shown.length} de ${L.vis.length} identidad${L.vis.length === 1 ? "" : "es"}.` : "";
   }
-  function fillBody(d){
-    const body = d.querySelector(".acc-fb");
-    if (!d.open || !body || body.firstChild) return;
-    const [i, j] = d.dataset.k.split(":").map(Number);
-    const idn = view.items[i];
-    body.innerHTML = bodyHtml(idn.findings[j], idn);
-  }
-
+  function paintDetail(){ $("acc-detail").innerHTML = detailHtml(); }
   function render(res, label){
     const s = res.summary, w = res.warnings;
-    const withF = res.identities.filter(i => i.findings.length);
-    const admins = res.identities.filter(i => i.admin);
-    const clean = res.identities.filter(i => !i.findings.length && !i.admin).length;
+    const ids = res.identities.slice().sort((a, b) => RANK[statusOf(a)] - RANK[statusOf(b)] || a.name.localeCompare(b.name));
+    const withF = ids.filter(i => i.findings.length).length, admins = ids.filter(i => i.admin).length, clean = ids.filter(i => statusOf(i) === "ok").length;
     const warnText = { missingPolicies: n => `${n} política(s) administrada(s) referenciada(s) no vienen en el archivo: sus permisos no se cuentan.`,
                        missingBoundary: n => `${n} identidad(es) tienen un permissions boundary cuya política no viene en el archivo: se ignora.`,
                        notAction: n => `${n} sentencia(s) con NotAction se omiten.` };
-    let html = `<div class="acc-meta">${esc(label)}${res.accountId ? " · cuenta " + esc(res.accountId) : ""}</div>
-      <div class="summary">
-        <div class="stat"><div class="n">${s.analyzed}</div><div class="l">Identidades analizadas</div></div>
-        <div class="stat"><div class="n" style="color:var(--crittext)">${withF.length}</div><div class="l">Con rutas de escalación</div></div>
-        <div class="stat"><div class="n" style="color:var(--crittext)">${s.bySev.crit}</div><div class="l">Críticos</div></div>
-        <div class="stat"><div class="n" style="color:var(--hightext)">${s.bySev.high}</div><div class="l">Altos</div></div>
-        <div class="stat"><div class="n">${admins.length}</div><div class="l">Ya administradores</div></div>
-      </div>
-      <div class="acc-note">Son caminos posibles según las políticas de identidad: no se evalúan condiciones, SCP ni resource policies.
-        ${s.serviceLinked ? `Se omiten ${s.serviceLinked} rol(es) de servicio de AWS.` : ""}</div>`;
-    if (w.length) html += `<div class="acc-warnings" role="note">${w.map(x => `<p>${esc(warnText[x.kind](x.count))}</p>`).join("")}</div>`;
-    if (withF.length) {
-      html += `<div class="acc-tools">
-          <label class="acc-search"><span>Buscar identidad</span><input type="search" id="acc-q" autocomplete="off" spellcheck="false" placeholder="Nombre de usuario o rol…"></label>
-          <div class="acc-filters" role="group" aria-label="Filtrar por severidad">${SEVS.filter(k => s.bySev[k]).map(k =>
-            `<button type="button" class="pill ${k} acc-chip" data-sev="${k}" aria-pressed="true">${SEV_LABEL[k]} · ${s.bySev[k]}</button>`).join("")}</div>
-          <div class="acc-bulk"><button type="button" class="btn-ghost" id="acc-expand">Expandir todo</button><button type="button" class="btn-ghost" id="acc-collapse">Contraer todo</button></div>
-        </div>
-        <p class="acc-showing" id="acc-showing" aria-live="polite"></p>
-        <div id="acc-list"></div>
-        <button type="button" class="btn-ghost acc-more" id="acc-more" hidden></button>
-        <div class="empty-ok" id="acc-none" hidden>Ninguna identidad coincide con la búsqueda o los filtros.</div>`;
-    } else {
-      html += `<div class="empty-ok">✅ No se detectaron rutas de escalación en las identidades de esta cuenta.</div>`;
-    }
-    if (admins.length) html += `<details class="acc-admins"><summary>Ya tienen acceso total (${admins.length})</summary><ul>${admins.map(i => `<li><code>${esc(i.name)}</code> <span>${i.type === "user" ? "usuario" : "rol"}</span></li>`).join("")}</ul></details>`;
-    if (clean) html += `<p class="acc-clean">${clean} identidad(es) sin rutas detectadas.</p>`;
-    results.innerHTML = html;
-    results.style.display = "block";
-    view = withF.length ? { items: withF, q: "", sev: new Set(SEVS), limit: PAGE } : null;
-    if (!view) return;
-    paint();
-    $("acc-q").addEventListener("input", e => { view.q = e.target.value.trim().toLowerCase(); view.limit = PAGE; paint(); });
-    results.querySelectorAll(".acc-chip").forEach(b => b.addEventListener("click", () => {
+    const chips = [["admin", "Admin", admins], ...SEVS.filter(k => s.bySev[k]).map(k => [k, SEV_LABEL[k], s.bySev[k]]), ["ok", "Sin rutas", clean]].filter(c => c[2]);
+    results.innerHTML =
+      `<div class="card acc-sum"><div class="stat-row">` +
+        `<div class="stat"><div class="n">${s.analyzed}</div><div class="l">identidades analizadas · ${s.users} usuario${s.users === 1 ? "" : "s"}, ${s.roles} rol${s.roles === 1 ? "" : "es"}</div></div>` +
+        `<div class="stat"><div class="n c-critical">${withF}</div><div class="l">con rutas de escalación</div></div>` +
+        `<div class="stat"><div class="n c-critical">${s.bySev.crit}</div><div class="l">críticos</div></div>` +
+        `<div class="stat"><div class="n c-high">${s.bySev.high}</div><div class="l">altos</div></div>` +
+        `<div class="stat"><div class="n">${admins}</div><div class="l">ya son administradores</div></div></div>` +
+        `<span class="chip">${icon("lock")}<span>${esc(label)} · solo en memoria</span></span>` +
+        `<button type="button" class="btn quiet" id="acc-clear">Cerrar archivo</button></div>` +
+      (res.accountId ? `<div class="acc-meta">Cuenta ${esc(res.accountId)}</div>` : "") +
+      `<div class="note">${icon("info")}<div>Son caminos posibles según las políticas de identidad: no se evalúan condiciones, SCP ni resource policies.${s.serviceLinked ? ` Se omiten ${s.serviceLinked} rol(es) de servicio de AWS.` : ""}</div></div>` +
+      (w.length ? `<div class="acc-warnings" role="note">${w.map(x => `<div class="note warn">${icon("alert")}<div>${esc(warnText[x.kind](x.count))}</div></div>`).join("")}</div>` : "") +
+      `<div class="acc-grid"><div class="idl"><div class="acc-tools"><input class="inp" type="search" id="acc-q" autocomplete="off" spellcheck="false" placeholder="Buscar identidad" aria-label="Buscar identidad">` +
+        `<div class="acc-filters" role="group" aria-label="Filtrar por severidad">${chips.map(c => `<button type="button" class="chip btnish" data-f="${c[0]}" aria-pressed="true">${esc(c[1])} · ${c[2]}</button>`).join("")}</div></div>` +
+        `<div class="idl-list" id="acc-list"></div><div class="acc-none" id="acc-none" hidden>Ninguna identidad coincide con la búsqueda o los filtros.</div>` +
+        `<p class="acc-showing" id="acc-showing" aria-live="polite"></p><button type="button" class="btn quiet acc-more" id="acc-more" hidden></button></div>` +
+        `<div class="card acc-detail" id="acc-detail" aria-live="polite"></div></div>`;
+    const first = ids.findIndex(i => i.findings.length) >= 0 ? ids.findIndex(i => i.findings.length) : ids.findIndex(i => statusOf(i) !== "ok");
+    view = { res, label, ids, q: "", on: new Set(chips.map(c => c[0])), limit: PAGE, sel: first >= 0 ? first : 0, open: new Set(), vis: [] };
+    view.open = new Set(); // al elegir una identidad se abre su primera ruta
+    if (view.ids[view.sel] && view.ids[view.sel].findings.length) view.open.add(0);
+    paintList(); paintDetail();
+    $("acc-q").addEventListener("input", e => { view.q = e.target.value.trim().toLowerCase(); view.limit = PAGE; paintList(); });
+    results.querySelector(".acc-filters").addEventListener("click", e => {
+      const b = e.target.closest("[data-f]"); if (!b) return;
       const on = b.getAttribute("aria-pressed") !== "true";
       b.setAttribute("aria-pressed", on ? "true" : "false");
-      if (on) view.sev.add(b.dataset.sev); else view.sev.delete(b.dataset.sev);
-      view.limit = PAGE; paint();
-    }));
-    $("acc-more").addEventListener("click", () => { view.limit += PAGE; paint(); });
-    const setAll = open => results.querySelectorAll("#acc-list details.acc-f").forEach(d => { d.open = open; fillBody(d); });
-    $("acc-expand").addEventListener("click", () => setAll(true));
-    $("acc-collapse").addEventListener("click", () => setAll(false));
-    // "toggle" no burbujea: se escucha en captura.
-    $("acc-list").addEventListener("toggle", e => { if (e.target.matches && e.target.matches("details.acc-f")) fillBody(e.target); }, true);
+      if (on) view.on.add(b.dataset.f); else view.on.delete(b.dataset.f);
+      view.limit = PAGE; paintList();
+    });
+    $("acc-more").addEventListener("click", () => { view.limit += PAGE; paintList(); });
+    $("acc-list").addEventListener("click", e => {
+      const b = e.target.closest(".idr"); if (!b) return;
+      view.sel = +b.dataset.i; view.open = new Set();
+      if (view.ids[view.sel].findings.length) view.open.add(0);
+      paintList(); paintDetail();
+      if (window.matchMedia && matchMedia("(max-width:980px)").matches) $("acc-detail").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+    });
+    $("acc-detail").addEventListener("click", e => {
+      const h = e.target.closest(".fi-h[data-j]");
+      if (h) { const j = +h.dataset.j; if (view.open.has(j)) view.open.delete(j); else view.open.add(j); paintDetail(); const nb = $("acc-detail").querySelector(`.fi-h[data-j="${j}"]`); if (nb) nb.focus(); return; }
+      if (e.target.closest("#acc-expand")) { view.open = new Set(view.ids[view.sel].findings.map((f, j) => j)); paintDetail(); }
+      else if (e.target.closest("#acc-collapse")) { view.open = new Set(); paintDetail(); }
+    });
+    $("acc-clear").addEventListener("click", reset);
+    intake.hidden = true; results.hidden = false;
+  }
+
+  // ---------- Reconocimiento, carga del archivo y errores ----------
+  function setAck(on){
+    ack.checked = on;
+    drop.classList.toggle("dis", !on);
+    drop.setAttribute("aria-disabled", on ? "false" : "true");
+    file.disabled = !on; exampleBtn.disabled = !on;
+    dropHint.textContent = on ? "Se lee en tu navegador." : "Marca la casilla del aviso para habilitarlo.";
+  }
+  function showError(msg){
+    errEl.innerHTML = `${icon("alert")}<b>${esc(msg)}</b><p>El archivo debe ser la salida de <code>get-account-authorization-details</code>: usa el comando recomendado de arriba.</p>`;
+    errEl.hidden = false;
+    results.hidden = true; results.innerHTML = ""; intake.hidden = false; status.textContent = ""; view = null;
+  }
+  function reset(){
+    view = null;
+    file.value = ""; results.innerHTML = ""; results.hidden = true; intake.hidden = false;
+    errEl.hidden = true; errEl.innerHTML = ""; status.textContent = "";
+    setAck(false);
+    ack.focus();
   }
   function analyze(text, label){
-    errEl.style.display = "none";
+    errEl.hidden = true;
     status.textContent = "Analizando…";
     // Un tick para que el navegador pinte el estado antes de un análisis largo.
     setTimeout(() => {
@@ -373,31 +395,27 @@
     status.textContent = "Leyendo el archivo…";
     file.value = ""; // permite volver a elegir el mismo archivo (por ejemplo, corregido) y que se analice de nuevo
     const reader = new FileReader();
-    reader.onload = () => analyze(String(reader.result), "Archivo: " + f.name);
+    reader.onload = () => analyze(String(reader.result), f.name);
     reader.onerror = () => showError("No se pudo leer el archivo.");
     reader.readAsText(f);
   }
-
-  ack.addEventListener("change", () => { if (ack.checked) { setAck(true); file.focus(); } });
+  ack.addEventListener("change", () => { setAck(ack.checked); if (ack.checked) file.focus(); });
   file.addEventListener("change", () => readFile(file.files && file.files[0]));
-  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); if (ack.checked) drop.classList.add("over"); }));
-  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove("over")));
+  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); if (ack.checked) drop.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove("drag")));
   drop.addEventListener("drop", e => { e.preventDefault(); if (ack.checked && e.dataTransfer) readFile(e.dataTransfer.files[0]); });
   exampleBtn.addEventListener("click", () => {
     if (!ack.checked || !window.IAMLensData.accountExample) return;
-    analyze(JSON.stringify(window.IAMLensData.accountExample), "Cuenta de ejemplo (ficticia)");
+    analyze(JSON.stringify(window.IAMLensData.accountExample), "cuenta-ejemplo.json (ficticia)");
   });
-  clearBtn.addEventListener("click", reset);
-
   // Copiar el comando: API del portapapeles y, si no está disponible (por ejemplo en file://), selección + execCommand.
   const copyBtn = $("acc-copy"), copyT = $("acc-copy-t"), code = $("acc-cmd-code");
   if (copyBtn && code) {
     let timer = null;
     const done = (ok) => {
       copyT.textContent = ok ? "Copiado" : "Selecciónalo y copia";
-      copyBtn.classList.toggle("done", ok);
       clearTimeout(timer);
-      timer = setTimeout(() => { copyT.textContent = "Copiar"; copyBtn.classList.remove("done"); }, 2000);
+      timer = setTimeout(() => { copyT.textContent = "Copiar"; }, 1500);
     };
     const fallback = () => {
       const range = document.createRange(); range.selectNodeContents(code);

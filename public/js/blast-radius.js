@@ -1,6 +1,7 @@
-// ================= TAB 4: BLAST RADIUS =================
+// ================= BLAST RADIUS =================
+// Motor (blastRadius) + render (renderHtml). Sin acceso al DOM: lo conecta js/workspace.js.
 (function(){
-  const { expandActions, parseOrThrow, hasWildcard, globToRegExp, esc } = window.IAMLens;
+  const { expandActions, hasWildcard, globToRegExp, esc, icon, statementsOf } = window.IAMLens;
 
   // Nivel de acceso de cada acción: tabla real de Policy Sentry (Salesforce, MIT), generada por
   // scripts/build-data.py en public/js/data/access-levels.js. Sin heurísticas: lo que no está en la tabla
@@ -78,80 +79,83 @@
     return { byService, unclassified, serviceCount: Object.keys(byService).length, meta };
   }
 
-  function renderBlast(res){
-    const { byService, unclassified, serviceCount, meta } = res;
-    const services = Object.keys(byService);
-    const results = document.getElementById("b-results");
-    if (services.length === 0 && unclassified.size === 0) { results.innerHTML = `<div class="empty-ok">No se encontraron acciones Allow en esta política.</div>`; results.style.display = "block"; return; }
-
-    const totals = { list:0, read:0, write:0, perm:0, tag:0 };
-    services.forEach(s => { LEVELS.forEach(l => totals[l] += byService[s][l].size); });
-    const totalActions = LEVELS.reduce((a, l) => a + totals[l], 0);
-    const pctBase = totalActions || 1;
-
-    let bar = `<div class="br-bar">`;
-    LEVELS.forEach(l => {
-      if (totals[l] > 0) bar += `<div style="width:${(totals[l] / pctBase * 100).toFixed(1)}%;background:${LEVEL_COLOR[l]}"></div>`;
+  // ---------- Render ----------
+  const COLS = ["list", "read", "write", "perm", "tag"]; // de menor a mayor impacto, como la matriz del diseño
+  const MAX_CHIPS = 200;
+  // Servicios en los que la política concede "svc:*" completo: la celda muestra "todo" en vez de un número.
+  function fullServices(policy){
+    const out = new Set();
+    statementsOf(policy).forEach(stmt => {
+      if (!stmt || stmt.Effect !== "Allow") return;
+      expandActions(stmt.Action).forEach(a => { if (a.endsWith(":*") && a.indexOf(":") === a.length - 2) out.add(a.slice(0, -2)); });
     });
-    bar += `</div>`;
-    const legend = `<div class="br-legend">` + LEVELS.map(l =>
-      `<span><i style="background:${LEVEL_COLOR[l]}"></i>${LEVEL_LABEL[l]}: ${totals[l]}</span>`).join("") +
-      (unclassified.size ? `<span><i class="unk"></i>Sin clasificar: ${unclassified.size}</span>` : "") + `</div>`;
-
-    const summary = `<div class="summary">
-      <div class="stat"><div class="n">${serviceCount}</div><div class="l">Servicios tocados</div></div>
-      <div class="stat"><div class="n" style="color:var(--crittext)">${totals.perm}</div><div class="l">Acciones de permisos</div></div>
-      <div class="stat"><div class="n" style="color:var(--hightext)">${totals.write}</div><div class="l">Acciones de escritura</div></div>
-      <div class="stat"><div class="n">${totalActions}</div><div class="l">Total acciones</div></div>
-    </div>`;
-
-    const worst = s => Math.min(9, ...LEVELS.filter(l => byService[s][l].size > 0).map(l => LEVEL_ORDER[l]));
-    const cards = services
-      .sort((s1, s2) => worst(s1) - worst(s2))
-      .map(svc => {
-        const lv = byService[svc];
-        const pills = LEVELS.filter(l => lv[l].size > 0)
-          .map(l => `<span class="pill ${l}">${LEVEL_LABEL[l]} ×${lv[l].size}</span>`).join("");
-        return `<div class="svc-card"><div class="svc-name">${esc(svc)}</div><div class="svc-pills">${pills}</div></div>`;
-      }).join("");
-
-    let unkCard = "";
+    return out;
+  }
+  // Con Action "*" no hay una fila por servicio: se cuentan los servicios de la tabla real que tienen cada nivel.
+  function tableServicesWith(level){
+    const seen = new Set();
+    loadDb().actions.forEach((lv, k) => { if (lv === level) seen.add(k.slice(0, k.indexOf(":"))); });
+    return seen.size;
+  }
+  // state = { sel: servicio seleccionado | null }
+  function renderHtml(res, policy, state){
+    state = state || {};
+    const { byService, unclassified, serviceCount, meta } = res;
+    const names = Object.keys(byService);
+    if (names.length === 0 && unclassified.size === 0) {
+      return `<div class="note">${icon("info")}<div>No se encontraron acciones Allow en esta política.</div></div>`;
+    }
+    const isAll = names.indexOf(ALL_SERVICES) !== -1;
+    const full = fullServices(policy);
+    const unkBySvc = {};
+    unclassified.forEach(a => { const i = a.indexOf(":"); const svc = i > 0 ? a.slice(0, i) : "(sin servicio)"; (unkBySvc[svc] = unkBySvc[svc] || new Set()).add(a); });
+    const rows = names.concat(Object.keys(unkBySvc).filter(x => !byService[x]));
+    const worst = svc => byService[svc] ? Math.min(9, ...LEVELS.filter(l => byService[svc][l].size > 0).map(l => LEVEL_ORDER[l])) : 10;
+    rows.sort((a, b) => worst(a) - worst(b) || a.localeCompare(b));
+    const totals = { list: 0, read: 0, write: 0, perm: 0, tag: 0 };
+    names.forEach(s => LEVELS.forEach(l => { totals[l] += byService[s][l].size; }));
+    const withWrite = isAll ? tableServicesWith("write") : names.filter(s => byService[s].write.size > 0).length;
+    const withPerm = isAll ? tableServicesWith("perm") : names.filter(s => byService[s].perm.size > 0).length;
+    const banner = isAll ? `<div class="err-box" role="alert">${icon("alert")}<b>Todos los servicios de AWS</b><p>La política incluye "Action": "*". El alcance es la cuenta completa.</p></div>` : "";
+    const stats = `<div class="card pad"><div class="stat-row">` +
+      `<div class="stat"><div class="n">${serviceCount}</div><div class="l">servicios</div></div>` +
+      `<div class="stat"><div class="n c-medium">${withWrite}</div><div class="l">con escritura</div></div>` +
+      `<div class="stat"><div class="n c-high">${withPerm}</div><div class="l">gestionan permisos</div></div></div></div>`;
+    const cell = (n, cls, allSvc) => n ? `<span class="cell on ${cls}"><span>${allSvc ? "todo" : n}</span></span>` : `<span class="cell"></span>`;
+    const head = `<thead><tr><th scope="col">Servicio</th>${COLS.map(l => `<th scope="col">${LEVEL_LABEL[l]}</th>`).join("")}<th scope="col">Sin clasificar</th></tr></thead>`;
+    const body = rows.map(svc => {
+      const lv = byService[svc], unk = unkBySvc[svc] ? unkBySvc[svc].size : 0, sel = state.sel === svc;
+      return `<tr class="${sel ? "sel" : ""}" data-svc="${esc(svc)}"><td><button type="button" class="svc-btn" data-svc="${esc(svc)}" aria-pressed="${sel ? "true" : "false"}">${esc(svc)}</button></td>` +
+        COLS.map(l => `<td>${lv ? cell(lv[l].size, l, full.has(svc) && lv[l].size > 0) : cell(0, l)}</td>`).join("") +
+        `<td>${cell(unk, "unk")}</td></tr>`;
+    }).join("");
+    const matrix = `<div class="mx"><table>${head}<tbody>${body}</tbody></table></div>`;
+    let below;
+    if (state.sel && (byService[state.sel] || unkBySvc[state.sel])) {
+      const lv = byService[state.sel], groups = [];
+      LEVELS.forEach(l => {
+        if (!lv || !lv[l].size) return;
+        const items = Array.from(lv[l]).sort();
+        groups.push(`<div><div class="grp-t">${LEVEL_LABEL[l]} · ${items.length}</div><div class="chips">` +
+          items.slice(0, MAX_CHIPS).map(a => `<span class="code">${esc(a)}</span>`).join("") +
+          (items.length > MAX_CHIPS ? `<span class="chip">y ${items.length - MAX_CHIPS} más</span>` : "") + `</div></div>`);
+      });
+      if (unkBySvc[state.sel]) groups.push(`<div><div class="grp-t">Sin clasificar · ${unkBySvc[state.sel].size}</div><div class="chips">` +
+        Array.from(unkBySvc[state.sel]).sort().map(a => `<span class="code">${esc(a)}</span>`).join("") + `</div></div>`);
+      below = `<div class="card pad16"><div class="eyebrow">Acciones · ${esc(state.sel)}</div>${groups.join("")}</div>`;
+    } else {
+      below = `<div class="legend">` + LEVELS.slice().reverse().map(l => `<span><i class="${l}"></i>${LEVEL_LABEL[l]}: ${totals[l]}</span>`).join("") +
+        (unclassified.size ? `<span><i class="unk"></i>Sin clasificar: ${unclassified.size}</span>` : "") + `</div>`;
+    }
+    let unkNote = "";
     if (unclassified.size) {
       const list = Array.from(unclassified).sort();
       const shown = list.slice(0, MAX_UNCLASSIFIED_SHOWN).map(esc).join(", ");
       const more = list.length > MAX_UNCLASSIFIED_SHOWN ? ` … y ${list.length - MAX_UNCLASSIFIED_SHOWN} más` : "";
-      unkCard = `<div class="svc-card unk"><div><div class="svc-name">Sin clasificar ×${unclassified.size}</div>
-        <div class="br-note">No coinciden con ninguna acción de la base de Policy Sentry (nombre mal escrito, acción posterior al snapshot o servicio no incluido). No se les asigna nivel: ${shown}${more}</div></div></div>`;
+      unkNote = `<div class="note warn">${icon("alert")}<div><b>Sin clasificar ×${unclassified.size}.</b> No coinciden con ninguna acción de la base de Policy Sentry (nombre mal escrito, acción posterior al snapshot o servicio no incluido). No se les asigna nivel: ${shown}${more}</div></div>`;
     }
-
-    const note = `<div class="br-note">Niveles de acceso según Policy Sentry (Salesforce, MIT), snapshot del ${esc(meta.commitDate)} (${esc(String(meta.commit).slice(0, 7))}). Los comodines se expanden contra esa tabla; las acciones creadas después del snapshot no se cuentan.</div>`;
-
-    results.innerHTML = summary + bar + legend + cards + unkCard + note;
-    results.style.display = "block";
+    const src = `<div class="note">${icon("info")}<div>Niveles de acceso según Policy Sentry (Salesforce, MIT), snapshot del ${esc(meta.commitDate)} (${esc(String(meta.commit).slice(0, 7))}). Los comodines se expanden contra esa tabla; las acciones creadas después del snapshot no se cuentan.</div></div>`;
+    return `<div class="stack">${banner}${stats}${matrix}${below}${unkNote}${src}</div>`;
   }
-
-  const B_EXAMPLE = { Version:"2012-10-17", Statement:[
-    { Effect:"Allow", Action:["s3:GetObject","s3:ListBucket"], Resource:"*" },
-    { Effect:"Allow", Action:["ec2:RunInstances","ec2:DescribeInstances","ec2:TerminateInstances"], Resource:"*" },
-    { Effect:"Allow", Action:"iam:AttachRolePolicy", Resource:"*" }
-  ]};
-  document.getElementById("b-example").addEventListener("click", () => { document.getElementById("b-input").value = JSON.stringify(B_EXAMPLE, null, 2); });
-  document.getElementById("b-clear").addEventListener("click", () => {
-    document.getElementById("b-input").value = "";
-    document.getElementById("b-results").style.display = "none";
-    document.getElementById("b-err").style.display = "none";
-  });
-  document.getElementById("b-run").addEventListener("click", () => {
-    const errEl = document.getElementById("b-err"); errEl.style.display = "none";
-    const raw = document.getElementById("b-input").value.trim();
-    if (!raw) { errEl.textContent = "Pega una política IAM en formato JSON."; errEl.style.display = "block"; document.getElementById("b-results").style.display = "none"; return; }
-    let policy;
-    try { policy = parseOrThrow(raw); }
-    catch(e){ errEl.textContent = e.message.startsWith('No se') ? e.message : "JSON inválido: " + e.message; errEl.style.display = "block"; document.getElementById("b-results").style.display = "none"; return; }
-    try { renderBlast(blastRadius(policy)); }
-    catch(e){ errEl.textContent = e.message; errEl.style.display = "block"; document.getElementById("b-results").style.display = "none"; }
-  });
-
-  // Solo para pruebas fuera del navegador (no se usa en la página).
-  window.IAMLens.blast = { blastRadius, expand };
+  window.IAMLens.blast = { blastRadius, expand, renderHtml, ALL_SERVICES };
 })();
