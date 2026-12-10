@@ -1,10 +1,10 @@
-// Navegación: modos (Política · Diff · Cuenta) y tema claro/oscuro. Todo vive en memoria: nada se guarda.
+// Navegación: modos (Política · Diff · Plan · Cuenta) y tema claro/oscuro. Todo vive en memoria: nada se guarda.
 (function(){
   const L = window.IAMLens;
   const $ = id => document.getElementById(id);
   const modesEl = $("ws-modes");
   if (!modesEl) return;
-  const panels = { policy: $("mode-policy"), diff: $("mode-diff"), account: $("mode-account") };
+  const panels = { policy: $("mode-policy"), diff: $("mode-diff"), plan: $("mode-plan"), account: $("mode-account") };
 
   function setMode(name){
     Object.keys(panels).forEach(k => { panels[k].hidden = k !== name; });

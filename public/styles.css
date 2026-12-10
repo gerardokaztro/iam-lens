@@ -425,7 +425,8 @@ a svg{width:12px;height:12px;vertical-align:-1px;margin-left:3px;flex:none}
 @media (max-width:700px){
   .top{gap:8px;padding:0 12px}
   .m-t{display:none}
-  .ws-modes button{padding:0 12px}
+  .ws-modes button{padding:0 10px}
+  .top-links .top-ci{display:none} /* el enlace a "Usar en tu CI" sigue en el pie */
   .ed-reads{grid-template-columns:1fr}
   .ed-pre,.ed-ta{font-size:16px;line-height:24px}
   .ed-gut{font-size:16px;line-height:24px}
@@ -470,3 +471,37 @@ a svg{width:12px;height:12px;vertical-align:-1px;margin-left:3px;flex:none}
   .acc-to{display:none}
   .fi-h{grid-template-columns:auto minmax(0,1fr) 18px}
 }
+/* ---------- Etapa 3: exportar, diff de seguridad, modo Plan y página de CI ---------- */
+.exp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--bd);border-radius:12px;background:var(--s1);font-size:13px;margin-bottom:12px}
+.exp-l{display:flex;align-items:center;gap:6px;color:var(--fg2);margin-right:auto}
+.exp-l svg{width:15px;height:15px;color:var(--fg3)}
+.exp .btn{height:30px}
+.exp-mask{display:flex;align-items:center;gap:6px;color:var(--fg2);cursor:pointer}
+.exp-mask input{accent-color:var(--acc)}
+.exp-st{flex-basis:100%;text-align:right;min-height:0}
+.exp-st:empty{display:none}
+svg.rot{transform:rotate(180deg)}
+.dstatus{margin:0;color:var(--fg2)}
+.dstatus b{color:var(--fg)}
+.lv{display:inline-block;font-family:var(--font-body);font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
+.lv.perm{background:var(--lv-perm);color:var(--lv-perm-fg)}.lv.write{background:var(--lv-write);color:var(--lv-write-fg)}
+.lv.tag{background:var(--lv-tag);color:var(--lv-tag-fg)}.lv.read{background:var(--lv-read);color:var(--lv-read-fg)}
+.lv.list{background:var(--lv-list);color:var(--lv-list-fg)}.lv.unk{background:var(--s3);color:var(--fg2);border:1px dashed var(--fg3)}
+.cond-tag{color:var(--med);font-weight:600}
+.cond-tag.hot{color:var(--crit)}
+.conds{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}
+.conds .v{font-family:var(--font-mono);font-size:12px;padding:0 5px;border-radius:4px;background:var(--s3);border:1px solid var(--bd);overflow-wrap:anywhere}
+.conds .op{color:var(--acc-ink);font-weight:600}
+.conds .raw{font-family:var(--font-mono);font-size:11px;color:var(--fg3);margin-left:6px}
+.chg{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:5px;background:var(--s3);color:var(--fg2);white-space:nowrap}
+.chg.create{background:var(--add-bg);color:var(--add)}.chg.delete{background:var(--del-bg);color:var(--del)}
+.chg.update,.chg.replace{background:var(--med-bg);color:var(--med)}
+.route-txt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--fg3)}
+#mode-plan .term{margin:0}
+#plan-warn{margin:0}
+.ci .term{margin:12px 0;border-radius:0}
+.ci .term pre{background:none;border:0;border-radius:0;white-space:pre;overflow:auto;font-size:12px}
+.ci section p{color:var(--fg2);max-width:80ch}
+.ci section p code,.ci dd code{background:var(--s3);border:1px solid var(--bd);border-radius:5px;padding:1px 6px;font-family:var(--font-mono);font-size:12px}
+.ci dl{grid-template-columns:200px 1fr}
+@media (max-width:640px){.ci dl{grid-template-columns:1fr}}

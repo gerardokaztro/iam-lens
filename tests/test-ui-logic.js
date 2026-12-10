@@ -1,9 +1,8 @@
 // Lógica de la interfaz nueva que no depende del DOM: análisis del texto pegado, rangos de statements,
 // diff con riesgos nuevos, cláusulas de condiciones y datos que el motor de cuenta entrega a la pantalla.
 const assert = require("assert");
-const { load } = require("./harness");
-const { sb } = load(["js/shared.js", "js/data/privesc-patterns.js", "js/data/access-levels.js", "js/data/account-example.js",
-  "js/analyzer.js", "js/conditions.js", "js/diff.js", "js/account-engine.js", "js/editor.js"]);
+const { load, ENGINE } = require("./harness");
+const { sb } = load(ENGINE.concat(["js/data/account-example.js", "js/analyzer.js", "js/conditions.js", "js/diff.js", "js/editor.js", "js/export.js"]));
 const L = sb.IAMLens;
 const parse = L.parsePolicy;
 
@@ -81,38 +80,51 @@ assert.strictEqual(JSON.stringify(r), "[[2,4]]", "Statement como objeto suelto")
 assert.strictEqual(JSON.stringify(L.stmtRanges("{}")), "[]", "sin Statement no hay rangos");
 console.log("ok 2: stmtRanges");
 
-// 3) diff: ganados, perdidos, sin cambios, por servicio, y riesgos nuevos solo si no estaban antes
+// 3) diff de seguridad: acciones por nivel, por servicio, riesgos nuevos solo si no estaban antes, y render
 const A = { Statement: [{ Effect: "Allow", Action: ["s3:GetObject", "s3:ListBucket"], Resource: ["arn:aws:s3:::b"] }] };
 const B = { Statement: [{ Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject"], Resource: ["arn:aws:s3:::b"] },
                         { Effect: "Allow", Action: ["iam:PassRole", "ec2:RunInstances"], Resource: "*" }] };
 let d = L.diff.diffPolicies(A, B);
-assert.strictEqual(d.same.length, 1, "s3:getobject no cambia");
-assert.strictEqual(d.lost.length, 1); assert.strictEqual(d.lost[0].a, "s3:listbucket");
-assert.strictEqual(d.gained.length, 3);
-assert(d.gainedBySvc.s3.length === 1 && d.gainedBySvc.iam.length === 1 && d.gainedBySvc.ec2.length === 1 && d.lostBySvc.s3.length === 1, "agrupado por servicio");
-assert(d.newRisks.some(f => /ec2:RunInstances/.test(f.title)), "PassRole + RunInstances es un riesgo nuevo en B");
+assert.strictEqual(d.counts.lost, 1); assert.strictEqual(d.actions.lost[0].action, "s3:listbucket");
+assert.strictEqual(d.counts.gained, 3);
+assert.deepStrictEqual(Array.from(d.actions.gainedByService, x => x.service).sort(), ["ec2", "iam", "s3"], "agrupado por servicio");
+assert(d.opened.some(f => /ec2:RunInstances/.test(f.title)), "PassRole + RunInstances es una ruta que se abre en B");
 d = L.diff.diffPolicies(B, B);
-assert(d.gained.length === 0 && d.lost.length === 0 && d.newRisks.length === 0, "una política contra sí misma: sin cambios ni riesgos nuevos");
+assert(d.unchanged && d.newFindings.length === 0, "una política contra sí misma: sin cambios ni riesgos nuevos");
 d = L.diff.diffPolicies(B, A);
-assert.strictEqual(d.newRisks.length, 0, "quitar riesgos no crea riesgos nuevos");
-const html = L.diff.renderHtml(L.diff.diffPolicies(A, B));
-assert(/\+3<\/b><span>permisos ganados/.test(html) && /−1<\/b><span>permisos perdidos/.test(html) && /riesgo/.test(html) && /class="dl del"/.test(html));
+assert.strictEqual(d.newFindings.length, 0, "quitar riesgos no crea riesgos nuevos");
+assert(d.closed.length > 0, "y la ruta se cierra");
+let html = L.diff.renderHtml(L.diff.diffPolicies(A, B));
+assert(/\+3<\/b><span>acciones ganadas/.test(html) && /−1<\/b><span>acción perdida/.test(html) && /riesgos? nuevos?/.test(html) && /class="dl del"/.test(html), html.slice(0, 400));
+assert(/<span class="lv perm">Permisos<\/span> iam:passrole/.test(html), "cada acción ganada lleva su nivel");
+assert(/Rutas de escalación que se abren/.test(html), "lista de rutas que se abren");
 assert(/ok-state/.test(L.diff.renderHtml(L.diff.diffPolicies(A, A))), "sin cambios -> estado verde");
-console.log("ok 3: diff (ganados/perdidos/sin cambios, por servicio, riesgos nuevos)");
+html = L.diff.renderHtml(L.diff.diffPolicies({ Statement: [{ Effect: "Allow", Action: "s3:GetObject", Resource: "arn:aws:s3:::b/x/*" }] },
+                                               { Statement: [{ Effect: "Allow", Action: "s3:GetObject", Resource: "arn:aws:s3:::b/*" }] }));
+assert(/ahora también arn:aws:s3:::b\/\*/.test(html) && /con más recursos/.test(html), "recurso ampliado");
+console.log("ok 3: diff de seguridad (niveles, servicios, rutas, recursos ampliados) y su render");
 
-// 4) condiciones: solo los statements con Condition; cláusula por operador y clave; frases conocidas o null
+// 4) condiciones: un elemento por statement, cláusulas en lenguaje simple, avisos con fuente, desconocidos sin inventar
 const pol = { Statement: [
   { Sid: "Sin", Effect: "Allow", Action: "s3:GetObject", Resource: "*" },
   { Sid: "Con", Effect: "Deny", Action: ["s3:*"], Resource: "*", Condition: { StringEquals: { "aws:PrincipalOrgID": ["o-1", "o-2"] }, MadeUpOp: { "custom:key": "v" } } } ] };
 const ex = L.conditions.explain(pol);
-assert.strictEqual(ex.length, 1); assert(ex[0].sid === "Con" && ex[0].effect === "Deny" && ex[0].idx === 1);
-assert.strictEqual(ex[0].clauses.length, 2);
-assert(ex[0].clauses[0].verb === "es exactamente" && /organización/.test(ex[0].clauses[0].label) && ex[0].clauses[0].vals.length === 2, JSON.stringify(ex[0].clauses[0]));
-assert(ex[0].clauses[1].verb === null && ex[0].clauses[1].label === null && ex[0].clauses[1].op === "MadeUpOp" && ex[0].clauses[1].key === "custom:key", "operador y clave desconocidos: sin frase inventada");
+assert.strictEqual(ex.length, 2); assert.strictEqual(L.conditions.withCondition(ex).length, 1);
+const con = ex[1];
+assert(con.sid === "Con" && con.effect === "Deny" && con.index === 1 && con.clauses.length === 2);
+const ptxt = parts => parts.map(p => p.v).join("");
+assert.strictEqual(ptxt(con.clauses[0].parts), "la organización de quien hace la solicitud es uno de o-1 o o-2");
+assert(con.clauses[1].op === null && con.warnings.some(w => w.code === "unknown-operator"), "operador desconocido: se avisa, sin frase inventada");
 const ch = L.conditions.renderHtml(pol);
-assert(/Esto deniega/.test(ch) && /solo si/.test(ch) && /MadeUpOp · custom:key|MadeUpOp<\/span>|MadeUpOp/.test(ch) && /o-1/.test(ch) && / o /.test(ch));
+assert(/Esto <span class="op">deniega<\/span>/.test(ch) && /<em>solo si<\/em>/.test(ch) && /MadeUpOp · custom:key/.test(ch) && /o-1/.test(ch) && /Fuente: AWS/.test(ch), ch.slice(0, 600));
 assert(/no tiene bloques Condition/.test(L.conditions.renderHtml({ Statement: [pol.Statement[0]] })), "sin Condition: nota informativa");
-console.log("ok 4: condiciones (cláusulas, Deny, desconocidos sin inventar frases)");
+console.log("ok 4: condiciones (cláusulas, Deny, avisos con fuente, desconocidos sin inventar frases)");
+
+// 4b) exportar: la barra y el Markdown que arma el motor
+assert(/data-exp="copy"/.test(L.exporter.barHtml("x")) && /data-exp="download"/.test(L.exporter.barHtml("x")) && /data-exp="mask"/.test(L.exporter.barHtml("x")));
+const md = L.exporter.markdown({ kind: "diff", data: L.diff.diffPolicies(A, B) }, true);
+assert(/^<!-- iam-lens-report -->\n# IAM Lens · Diff de seguridad/.test(md) && /IDs de cuenta se muestran ocultos/.test(md) && /0\.3\.0/.test(md));
+console.log("ok 4b: exportar a Markdown");
 
 // 5) modo cuenta: el motor entrega las políticas evaluadas de cada identidad (también las heredadas por grupo)
 const res = L.accountEngine.analyzeText(JSON.stringify(sb.IAMLensData.accountExample));

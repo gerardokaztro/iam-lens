@@ -1,83 +1,21 @@
 // ================= BLAST RADIUS =================
 // Motor (blastRadius) + render (renderHtml). Sin acceso al DOM: lo conecta js/workspace.js.
 (function(){
-  const { expandActions, hasWildcard, globToRegExp, esc, icon, statementsOf } = window.IAMLens;
+  const { expandActions, esc, icon, statementsOf } = window.IAMLens;
 
   // Nivel de acceso de cada acción: tabla real de Policy Sentry (Salesforce, MIT), generada por
   // scripts/build-data.py en public/js/data/access-levels.js. Sin heurísticas: lo que no está en la tabla
-  // queda "sin clasificar" en vez de adivinarse.
-  const CODE_TO_LEVEL = { L: "list", R: "read", W: "write", P: "perm", T: "tag" };
+  // queda "sin clasificar" en vez de adivinarse. El cálculo es del motor (js/engine/policy.js), que además
+  // expande NotAction, quita lo que niega un Deny sin condición y cuenta lo que depende de una condición.
+  const E = window.IAMLens.engine;
   const LEVELS = ["perm", "write", "tag", "read", "list"]; // orden de visualización: de mayor a menor impacto
   const LEVEL_LABEL = { list: "List", read: "Read", write: "Write", perm: "Permisos", tag: "Tagging" };
   const LEVEL_ORDER = { perm: 0, write: 1, tag: 2, read: 3, list: 4 };
-  const LEVEL_COLOR = { perm: "var(--crit)", write: "var(--high)", tag: "var(--med)", read: "var(--cyan)", list: "var(--fg-disabled)" };
-  const ALL_SERVICES = "* (todos los servicios)";
+  const ALL_SERVICES = E.policy.ALL_SERVICES;
   const MAX_UNCLASSIFIED_SHOWN = 25;
-
-  let db = null; // { actions: Map("svc:accion" -> nivel), byService: Map(svc -> [acciones]), meta }
-  function loadDb(){
-    if (db) return db;
-    const data = window.IAMLensData && window.IAMLensData.accessLevels;
-    if (!data) throw new Error("No se cargó la tabla de niveles de acceso (js/data/access-levels.js).");
-    const actions = new Map(), byService = new Map();
-    Object.keys(data.services).forEach(svc => {
-      const names = [];
-      Object.keys(data.services[svc]).forEach(code => {
-        data.services[svc][code].split(" ").forEach(n => { actions.set(svc + ":" + n, CODE_TO_LEVEL[code]); names.push(n); });
-      });
-      byService.set(svc, names);
-    });
-    db = { actions, byService, meta: data.meta };
-    return db;
-  }
-
-  // Acciones concretas de la tabla que cubre una entrada de la política (acepta comodines IAM * y ?).
-  function expand(pattern){
-    const { actions, byService } = loadDb();
-    if (!hasWildcard(pattern)) return actions.has(pattern) ? [pattern] : [];
-    const i = pattern.indexOf(":");
-    if (i === -1) return [];
-    const svcPat = pattern.slice(0, i);
-    const nameRe = globToRegExp(pattern.slice(i + 1));
-    const services = hasWildcard(svcPat)
-      ? Array.from(byService.keys()).filter(s => globToRegExp(svcPat).test(s))
-      : (byService.has(svcPat) ? [svcPat] : []);
-    const out = [];
-    services.forEach(svc => byService.get(svc).forEach(n => { if (nameRe.test(n)) out.push(svc + ":" + n); }));
-    return out;
-  }
-
-  const emptyLevels = () => ({ list: new Set(), read: new Set(), write: new Set(), perm: new Set(), tag: new Set() });
-
-  function blastRadius(policy){
-    const { actions, meta } = loadDb();
-    const granted = new Set();      // acciones concretas "svc:accion" que concede la política
-    const unclassified = new Set(); // entradas que no coinciden con ninguna acción de la tabla
-    let all = false;
-    const statements = Array.isArray(policy.Statement) ? policy.Statement : [policy.Statement];
-    statements.forEach(stmt => {
-      if (!stmt || stmt.Effect !== "Allow") return;
-      expandActions(stmt.Action).forEach(a => {
-        if (a === "*" || a === "*:*") { all = true; return; }
-        const hits = expand(a);
-        if (hits.length === 0) unclassified.add(a); else hits.forEach(h => granted.add(h));
-      });
-    });
-
-    const byService = {};
-    if (all) {
-      // "*" ya cubre cualquier otra entrada: una sola tarjeta con los totales reales de toda la tabla.
-      unclassified.clear();
-      const lv = byService[ALL_SERVICES] = emptyLevels();
-      actions.forEach((level, k) => lv[level].add(k));
-      return { byService, unclassified, serviceCount: meta.services, meta };
-    }
-    granted.forEach(k => {
-      const svc = k.slice(0, k.indexOf(":"));
-      (byService[svc] = byService[svc] || emptyLevels())[actions.get(k)].add(k);
-    });
-    return { byService, unclassified, serviceCount: Object.keys(byService).length, meta };
-  }
+  const loadDb = () => E.core.accessDb();
+  const expand = pattern => E.core.expandAction(pattern);
+  const blastRadius = policy => E.policy.blast(policy);
 
   // ---------- Render ----------
   const COLS = ["list", "read", "write", "perm", "tag"]; // de menor a mayor impacto, como la matriz del diseño
@@ -154,8 +92,11 @@
       const more = list.length > MAX_UNCLASSIFIED_SHOWN ? ` … y ${list.length - MAX_UNCLASSIFIED_SHOWN} más` : "";
       unkNote = `<div class="note warn">${icon("alert")}<div><b>Sin clasificar ×${unclassified.size}.</b> No coinciden con ninguna acción de la base de Policy Sentry (nombre mal escrito, acción posterior al snapshot o servicio no incluido). No se les asigna nivel: ${shown}${more}</div></div>`;
     }
+    const extra = (res.notAction ? `<div class="note warn">${icon("alert")}<div><b>Allow con NotAction.</b> Se cuentan todas las acciones de la tabla salvo las listadas, y también concede las que AWS agregue después.</div></div>` : "") +
+      (res.denied ? `<div class="note">${icon("info")}<div>${res.denied} acci${res.denied === 1 ? "ón quitada" : "ones quitadas"} por un Deny sin condición sobre <span class="code">*</span>: no se cuenta${res.denied === 1 ? "" : "n"}.</div></div>` : "") +
+      (res.conditional ? `<div class="note">${icon("info")}<div>${res.conditional} acci${res.conditional === 1 ? "ón solo se concede" : "ones solo se conceden"} con una Condition (se cuenta${res.conditional === 1 ? "" : "n"} igual): revisa la pestaña Condiciones.</div></div>` : "");
     const src = `<div class="note">${icon("info")}<div>Niveles de acceso según Policy Sentry (Salesforce, MIT), snapshot del ${esc(meta.commitDate)} (${esc(String(meta.commit).slice(0, 7))}). Los comodines se expanden contra esa tabla; las acciones creadas después del snapshot no se cuentan.</div></div>`;
-    return `<div class="stack">${banner}${stats}${matrix}${below}${unkNote}${src}</div>`;
+    return `<div class="stack">${banner}${stats}${matrix}${below}${unkNote}${extra}${src}</div>`;
   }
   window.IAMLens.blast = { blastRadius, expand, renderHtml, ALL_SERVICES };
 })();

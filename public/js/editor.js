@@ -38,7 +38,8 @@
     return out;
   }
 
-  // opts: { mount, file, tag, ariaLabel, placeholderTitle, sampleLabel, onSample, emptyExtra (HTML fijo), onParsed(parsed, text) }
+  // opts: { mount, file, tag, ariaLabel, placeholderTitle, sampleLabel, onSample, emptyExtra (HTML fijo), onParsed(parsed, text),
+  //         parse(text) (por defecto parsePolicy), describe(parsed) (texto del pie si es válido), maxFile (bytes) }
   function createEditor(opts){
     const id = ++uid;
     const root = opts.mount;
@@ -93,7 +94,7 @@
     function showParsed(p){
       errLine = null;
       if (p.empty) setStatus("", "Vacío");
-      else if (p.ok) setStatus("ok", "JSON válido", p.statements.length + " statement" + (p.statements.length === 1 ? "" : "s") + " · " + p.actions + (p.actions === 1 ? " acción" : " acciones"));
+      else if (p.ok) setStatus("ok", "JSON válido", opts.describe ? opts.describe(p) : p.statements.length + " statement" + (p.statements.length === 1 ? "" : "s") + " · " + p.actions + (p.actions === 1 ? " acción" : " acciones"));
       else { errLine = p.error.line; setStatus("bad", p.error.line ? "Error en línea " + p.error.line : "Política no válida"); }
       root.classList.toggle("err", !!(p.ok === false));
       if (p.ok === false) ta.setAttribute("aria-invalid", "true"); else ta.removeAttribute("aria-invalid");
@@ -104,7 +105,7 @@
     // Válido: resultados a los 300 ms. Inválido: el error aparece tras 500 ms sin teclear, para no parpadear mientras se escribe.
     function schedule(now){
       clearTimeout(timer);
-      const p = parsePolicy(ta.value);
+      const p = (opts.parse || parsePolicy)(ta.value);
       if (p.empty || now) { showParsed(p); emit(p, !!now); return; }
       if (p.ok) { showParsed(p); timer = setTimeout(() => emit(p, false), DEBOUNCE_OK); return; }
       errLine = null; root.classList.remove("err"); ta.removeAttribute("aria-invalid"); setStatus("", "Escribiendo…"); paint();
@@ -114,7 +115,8 @@
     function note(msg){ setStatus("bad", msg); clearTimeout(flash); flash = setTimeout(() => schedule(true), 4000); }
     function readFile(f){
       if (!f) return;
-      if (f.size > MAX_FILE) { note("Archivo demasiado grande (máx. 2 MB)"); return; }
+      const max = opts.maxFile || MAX_FILE;
+      if (f.size > max) { note("Archivo demasiado grande (máx. " + Math.round(max / 1048576) + " MB)"); return; }
       const r = new FileReader();
       r.onload = () => setValue(String(r.result));
       r.onerror = () => note("No se pudo leer el archivo");

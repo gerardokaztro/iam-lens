@@ -1,8 +1,8 @@
 // El texto pegado por el usuario nunca debe llegar como HTML: ni en Diff, ni en Condiciones, ni en el resaltado del editor,
 // ni en los avisos de error. (Blast radius y el analizador tienen su prueba en test-blast-render.js y test-analyzer.js.)
 const assert = require("assert");
-const { load } = require("./harness");
-const { sb } = load(["js/shared.js", "js/data/privesc-patterns.js", "js/data/access-levels.js", "js/analyzer.js", "js/conditions.js", "js/diff.js", "js/editor.js"]);
+const { load, ENGINE } = require("./harness");
+const { sb } = load(ENGINE.concat(["js/analyzer.js", "js/conditions.js", "js/diff.js", "js/editor.js"]));
 const L = sb.IAMLens;
 const P = '<img src=x onerror="window.__pwn=1"><u id="m">X</u>';
 const dangerous = html => /<img|<u[ >]|<script|onerror=/i.test(html.replace(/&lt;[^&]*&gt;/g, ""));

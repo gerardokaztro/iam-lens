@@ -1,6 +1,6 @@
 const assert = require("assert");
-const { load } = require("./harness");
-const { sb } = load(["js/shared.js", "js/data/access-levels.js", "js/blast-radius.js"]);
+const { load, ENGINE } = require("./harness");
+const { sb } = load(ENGINE.concat(["js/blast-radius.js"]));
 const B = sb.IAMLens.blast;
 const parse = sb.IAMLens.parsePolicy;
 // Mismo camino que la página: texto -> política -> motor -> HTML.

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'none'; img-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Usar IAM Lens en tu CI | IAM Lens</title>
+<meta name="description" content="IAM Lens desde la terminal, en GitHub Actions y en otros CI: el mismo motor del sitio, sin dependencias, sin red y sin token.">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://iam-lens.amplify.app/ci.html">
+<link rel="stylesheet" href="styles.css?v=ef3e108d5f">
+<script src="js/theme-init.js?v=470627943c"></script>
+</head>
+<body>
+<div class="wrap legal ci">
+<main id="main">
+<p><a href="index.html">&larr; Volver a IAM Lens</a></p>
+<h1>Usar IAM Lens en tu CI</h1>
+<p class="sub">El mismo motor del sitio corre como CLI y como GitHub Action. No tiene dependencias, no hace llamadas de red y no usa ningún token. Sirve para revisar cada <code>terraform plan</code> en un PR y, si quieres, bloquear el merge cuando abre rutas de escalación.</p>
+
+<section>
+<h2>1. En la terminal</h2>
+<p>Necesitas Node.js 22 o superior. Fija siempre un commit concreto (<code>&lt;sha&gt;</code>), no una rama.</p>
+<div class="term"><div class="term-h"><span>Terminal</span><button type="button" class="btn quiet" data-copy="cmd-cli"><span>Copiar</span></button></div>
+<pre><code id="cmd-cli">git clone https://github.com/gerardokaztro/iam-lens.git &amp;&amp; cd iam-lens &amp;&amp; git checkout &lt;sha&gt;
+terraform plan -out=tfplan &amp;&amp; terraform show -json tfplan &gt; plan.json
+node cli/iam-lens.js plan.json --format md --fail-on high</code></pre></div>
+<p>Sin clonar: <code>npx --yes github:gerardokaztro/iam-lens#&lt;sha&gt; plan.json</code>. La CLI reconoce sola si el archivo es una política, un plan de Terraform o un export de cuenta, y compara dos políticas con <code>--compare actual.json</code>.</p>
+<p>Códigos de salida: <code>0</code> sin hallazgos sobre el umbral, <code>1</code> con hallazgos sobre el umbral de <code>--fail-on</code>, <code>2</code> error de uso o de entrada.</p>
+</section>
+
+<section>
+<h2>2. GitHub Actions</h2>
+<p>Deja el reporte en el resumen del job. Para comentarlo en el PR, agregas tú un paso con <code>gh pr comment</code> y el permiso <code>pull-requests: write</code>: IAM Lens nunca toca un token.</p>
+<div class="term"><div class="term-h"><span>.github/workflows/iam.yml</span><button type="button" class="btn quiet" data-copy="cmd-gha"><span>Copiar</span></button></div>
+<pre><code id="cmd-gha">      - name: terraform plan
+        run: |
+          terraform plan -input=false -out="$RUNNER_TEMP/tfplan"
+          terraform show -json "$RUNNER_TEMP/tfplan" &gt; "$RUNNER_TEMP/plan.json"
+
+      - name: IAM Lens
+        uses: gerardokaztro/iam-lens@&lt;sha&gt;
+        with:
+          plan: ${{ runner.temp }}/plan.json
+          fail-on: none   # súbelo a high cuando el equipo esté de acuerdo</code></pre></div>
+<p>Workflow completo, entradas, salidas, comentario en el PR, PR desde forks y modo estricto: <a href="https://github.com/gerardokaztro/iam-lens/blob/main/docs/github-actions.md" target="_blank" rel="noopener noreferrer">docs/github-actions.md</a>.</p>
+</section>
+
+<section>
+<h2>3. Otros CI</h2>
+<p>En GitLab CI, Bitbucket Pipelines, AWS CodeBuild, Jenkins o cualquier otro, es un comando más. Con Node 25 o superior (la imagen <code>node:26</code>, por ejemplo), corre la CLI con <code>--permission</code> para que Node bloquee la red, la escritura en disco y los procesos hijos:</p>
+<div class="term"><div class="term-h"><span>Terminal</span><button type="button" class="btn quiet" data-copy="cmd-strict"><span>Copiar</span></button></div>
+<pre><code id="cmd-strict">node --permission --allow-fs-read=/tmp/iam-lens --allow-fs-read="$PWD/plan.json" \
+  /tmp/iam-lens/cli/iam-lens.js plan.json --format md --mask-account-ids &gt; iam-lens-report.md</code></pre></div>
+<p>Ejemplos completos: <a href="https://github.com/gerardokaztro/iam-lens/blob/main/docs/otros-ci.md" target="_blank" rel="noopener noreferrer">docs/otros-ci.md</a>. Todas las opciones de la CLI: <a href="https://github.com/gerardokaztro/iam-lens/blob/main/docs/cli.md" target="_blank" rel="noopener noreferrer">docs/cli.md</a>.</p>
+</section>
+
+<section>
+<h2>4. Qué se garantiza</h2>
+<dl>
+<dt>Ningún servidor de IAM Lens</dt><dd>IAM Lens no tiene backend. La CLI y la Action corren en tu máquina o en el runner de tu repo, que ya tiene el plan porque ahí corrió Terraform.</dd>
+<dt>Sin red</dt><dd>En el sitio la impone el navegador (Content Security Policy). En CI, el código es abierto, sin dependencias y lo fijas por commit. Con Node 25 o superior, <code>--permission</code> hace que Node bloquee la red. Los runners de GitHub ejecutan las Actions con Node 24, que no bloquea la red con ese modelo: para eso está el modo estricto de la guía.</dd>
+<dt>El plan en JSON</dt><dd>Con <code>-json</code>, Terraform muestra en texto plano los valores marcados como sensibles. IAM Lens no los copia al reporte, pero no subas <code>plan.json</code> como artefacto. Para pegarlo en el sitio, pásalo antes por <a href="plan-filter.jq" download>plan-filter.jq</a>.</dd>
+<dt>El reporte</dt><dd>Todo lo que viene del plan va como código: un plan malicioso no puede meter enlaces, imágenes ni menciones en el comentario del PR. En la Action, los IDs de cuenta se ocultan por defecto.</dd>
+<dt>Lo que no hace</dt><dd>Muestra caminos posibles, no confirmados: no ve SCP ni resource policies y no evalúa condiciones contra una solicitud real (salvo <code>iam:PassedToService</code>). Para una verificación formal, AWS ofrece las <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-custom-policy-checks.html" target="_blank" rel="noopener noreferrer">verificaciones de políticas personalizadas de IAM Access Analyzer</a>.</dd>
+</dl>
+</section>
+</main>
+</div>
+<script src="js/ci.js?v=0a836888a4"></script>
+</body>
+</html>

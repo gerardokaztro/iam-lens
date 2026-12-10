@@ -308,8 +308,7 @@
     const ids = res.identities.slice().sort((a, b) => RANK[statusOf(a)] - RANK[statusOf(b)] || a.name.localeCompare(b.name));
     const withF = ids.filter(i => i.findings.length).length, admins = ids.filter(i => i.admin).length, clean = ids.filter(i => statusOf(i) === "ok").length;
     const warnText = { missingPolicies: n => `${n} política(s) administrada(s) referenciada(s) no vienen en el archivo: sus permisos no se cuentan.`,
-                       missingBoundary: n => `${n} identidad(es) tienen un permissions boundary cuya política no viene en el archivo: se ignora.`,
-                       notAction: n => `${n} sentencia(s) con NotAction se omiten.` };
+                       missingBoundary: n => `${n} identidad(es) tienen un permissions boundary cuya política no viene en el archivo: se ignora.` };
     const chips = [["admin", "Admin", admins], ...SEVS.filter(k => s.bySev[k]).map(k => [k, SEV_LABEL[k], s.bySev[k]]), ["ok", "Sin rutas", clean]].filter(c => c[2]);
     results.innerHTML =
       `<div class="card acc-sum"><div class="stat-row">` +
@@ -322,7 +321,7 @@
         `<button type="button" class="btn quiet" id="acc-clear">Cerrar archivo</button></div>` +
       (res.accountId ? `<div class="acc-meta">Cuenta ${esc(res.accountId)}</div>` : "") +
       `<div class="note">${icon("info")}<div>Son caminos posibles según las políticas de identidad: no se evalúan condiciones, SCP ni resource policies.${s.serviceLinked ? ` Se omiten ${s.serviceLinked} rol(es) de servicio de AWS.` : ""}</div></div>` +
-      (w.length ? `<div class="acc-warnings" role="note">${w.map(x => `<div class="note warn">${icon("alert")}<div>${esc(warnText[x.kind](x.count))}</div></div>`).join("")}</div>` : "") +
+      (w.length ? `<div class="acc-warnings" role="note">${w.filter(x => warnText[x.kind]).map(x => `<div class="note warn">${icon("alert")}<div>${esc(warnText[x.kind](x.count))}</div></div>`).join("")}</div>` : "") +
       `<div class="acc-grid"><div class="idl"><div class="acc-tools"><input class="inp" type="search" id="acc-q" autocomplete="off" spellcheck="false" placeholder="Buscar identidad" aria-label="Buscar identidad">` +
         `<div class="acc-filters" role="group" aria-label="Filtrar por severidad">${chips.map(c => `<button type="button" class="chip btnish" data-f="${c[0]}" aria-pressed="true">${esc(c[1])} · ${c[2]}</button>`).join("")}</div></div>` +
         `<div class="idl-list" id="acc-list"></div><div class="acc-none" id="acc-none" hidden>Ninguna identidad coincide con la búsqueda o los filtros.</div>` +

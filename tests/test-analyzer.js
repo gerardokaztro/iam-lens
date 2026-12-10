@@ -1,6 +1,6 @@
 const assert = require("assert");
-const { load } = require("./harness");
-const { sb } = load(["js/shared.js","js/data/privesc-patterns.js","js/analyzer.js"]);
+const { load, ENGINE } = require("./harness");
+const { sb } = load(ENGINE.concat(["js/analyzer.js"]));
 const { analyzeRisk, PRIVESC_PATTERNS } = sb.IAMLens.analyzer;
 const pol = (...a) => ({ Statement: [{ Effect:"Allow", Action:a, Resource:"*" }] });
 const titles = f => f.map(x => x.title);
@@ -81,16 +81,19 @@ const multi = { Statement: [
   { Sid: "A", Effect: "Allow", Action: ["iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"], Resource: "*" },
   { Sid: "B", Effect: "Allow", Action: "s3:GetObject", Resource: "*" },
   { Sid: "C", Effect: "Allow", Action: "s3:*", Resource: "*", Condition: { Bool: { "aws:SecureTransport": "true" } } },
-  { Sid: "D", Effect: "Deny", Action: "iam:PassRole", Resource: "*" } ] };
+  { Sid: "D", Effect: "Deny", Action: "iam:PassRole", Resource: "*", Condition: { Bool: { "aws:MultiFactorAuthPresent": "false" } } } ] };
 f = analyzeRisk(multi);
-const lam = f.find(x => x.kind === "escalation" && /lambda:CreateFunction/.test(x.title));
-assert(lam && JSON.stringify(lam.stmts) === "[0]" && lam.actions.includes("iam:PassRole") && lam.actions.includes("lambda:CreateFunction"), JSON.stringify(lam));
-assert(lam.conditioned === false, "A no tiene Condition");
+const lam = f.find(x => x.kind === "pattern" && /lambda:CreateFunction/.test(x.title));
+assert(lam && JSON.stringify(lam.stmtIdx) === "[0]" && lam.actions.includes("iam:PassRole") && lam.actions.includes("lambda:CreateFunction"), JSON.stringify(lam));
+assert(lam.conditional === false, "A no tiene Condition");
+assert(/Deny con condición/.test(lam.denyNote), "el Deny con condición (statement D) no quita la ruta, pero se menciona");
 const s3 = f.find(x => x.kind === "wildcard" && /s3:\*/.test(x.title));
-assert(s3 && JSON.stringify(s3.stmts) === "[2]" && JSON.stringify(s3.actions) === '["s3:*"]' && s3.conditioned === true, JSON.stringify(s3));
-assert(f.every(x => ["wildcard", "escalation"].includes(x.kind) && Array.isArray(x.stmts) && Array.isArray(x.actions)), "todo hallazgo trae kind, stmts y actions");
-assert(f.every(x => !x.stmts.includes(3)), "el Deny (statement D) nunca aporta a un hallazgo");
-console.log("ok 9: stmts/actions/conditioned por hallazgo");
+assert(s3 && JSON.stringify(s3.stmtIdx) === "[2]" && JSON.stringify(s3.actions) === '["s3:*"]' && s3.conditional === true, JSON.stringify(s3));
+assert(f.every(x => ["wildcard", "passrole", "pattern", "notaction"].includes(x.kind) && Array.isArray(x.stmtIdx) && Array.isArray(x.actions)), "todo hallazgo trae kind, stmtIdx y actions");
+assert(f.every(x => !x.stmtIdx.includes(3)), "el Deny (statement D) nunca aporta a un hallazgo");
+multi.Statement[3] = { Sid: "D", Effect: "Deny", Action: "iam:PassRole", Resource: "*" };
+assert(!analyzeRisk(multi).some(x => /lambda:CreateFunction/.test(x.title)), "un Deny sin condición sobre * quita iam:PassRole y cierra la ruta");
+console.log("ok 9: stmtIdx/actions/conditional/denyNote por hallazgo");
 // 10) el resumen cuenta por severidad real del repo (crit, high, med, na) y el render filtra
 const counts = sb.IAMLens.analyzer.countBySev(f);
 assert.strictEqual(counts.crit + counts.high + counts.med + counts.na, f.length);

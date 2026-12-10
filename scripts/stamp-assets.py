@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
-HTML = ["index.html", "third-party-notices.html"]
+HTML = ["index.html", "third-party-notices.html", "ci.html"]
 # Solo referencias locales a .js y .css (src= y href=), con o sin ?v= previo.
 REF = re.compile(r'(?P<attr>(?:src|href)=")(?P<path>(?!https?:|//|data:|#)[^"?#]+\.(?:js|css))(?:\?v=[0-9a-f]*)?(?P<end>")')
 

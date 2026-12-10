@@ -6,7 +6,7 @@ const files = ["js/shared.js", "js/data/access-levels.js", "js/data/privesc-patt
 const { sb } = load(files);
 const P = sb.IAMLens.engine.policy;
 // Analizador anterior, para comparar (mismo dato de patrones).
-const old = load(["js/shared.js", "js/data/privesc-patterns.js", "js/analyzer.js"]).sb.IAMLens.analyzer.analyzeRisk;
+const old = load(["js/shared.js", "js/data/privesc-patterns.js", "../fixtures/legacy/analyzer.js"]).sb.IAMLens.analyzer.analyzeRisk;
 const pol = (...a) => ({ Statement: [{ Effect: "Allow", Action: a, Resource: "*" }] });
 const titles = f => Array.from(f, x => x.title).sort();
 const find = (f, re) => Array.from(f).find(x => re.test(x.title));
@@ -82,7 +82,7 @@ assert(Array.from(f).length > 10, "NotAction s3:* abre muchas rutas");
 console.log("ok 5: E4 (NotAction):", Array.from(f).length, "hallazgos con NotAction s3:*");
 
 // 6) blast radius: misma forma, NotAction, Deny incondicional, condicionales
-const oldBlast = load(["js/shared.js", "js/data/access-levels.js", "js/blast-radius.js"]).sb.IAMLens.blast.blastRadius;
+const oldBlast = load(["js/shared.js", "js/data/access-levels.js", "../fixtures/legacy/blast-radius.js"]).sb.IAMLens.blast.blastRadius;
 const count = r => Object.keys(r.byService).reduce((n, s) => n + Object.keys(r.byService[s]).reduce((m, l) => m + r.byService[s][l].size, 0), 0);
 [pol("s3:Get*", "ec2:*", "nope:X"), pol("*"), pol("iam:PassRole")].forEach(doc => {
   const a = oldBlast(doc), b = P.blast(doc);

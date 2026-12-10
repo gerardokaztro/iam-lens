@@ -1,6 +1,6 @@
 const assert = require("assert");
-const { load } = require("./harness");
-const { sb, els } = load(["js/shared.js","js/data/access-levels.js","js/blast-radius.js"]);
+const { load, ENGINE } = require("./harness");
+const { sb, els } = load(ENGINE.concat(["js/blast-radius.js"]));
 const { blastRadius, expand } = sb.IAMLens.blast;
 const pol = (...a) => ({ Statement: [{ Effect:"Allow", Action:a, Resource:"*" }] });
 const lv = (r, svc) => Object.fromEntries(Object.entries(r.byService[svc]||{}).map(([k,v])=>[k,v.size]));

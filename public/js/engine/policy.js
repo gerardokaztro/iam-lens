@@ -44,12 +44,20 @@
   }
 
   // Campos nuevos de un hallazgo a partir de los statements que lo conceden.
+  // Acción del statement (como la escribió el usuario) que concede `perm`.
+  function rawFor(st, perm){
+    if (st.actions) { const i = st.actions.findIndex(a => window.IAMLens.actionMatches(a, perm)); return i === -1 ? null : st.actionsRaw[i]; }
+    if (st.notActions) return "NotAction: " + st.notActionsRaw.join(", ");
+    return null;
+  }
   function evidence(uses){
-    const stmtIdx = [], conditions = [], scope = [], soft = [], condSeen = new Set();
+    const stmtIdx = [], conditions = [], scope = [], soft = [], condSeen = new Set(), actions = [];
     let conditional = false, notResource = false;
     uses.forEach(u => {
       const st = u.g.st;
       if (stmtIdx.indexOf(st.index) === -1) stmtIdx.push(st.index);
+      const raw = u.raw || (u.perm ? rawFor(st, u.perm) : null);
+      if (raw && actions.indexOf(raw) === -1) actions.push(raw);
       if (u.g.conditional) {
         conditional = true;
         if (!condSeen.has(st.index)) { condSeen.add(st.index); X.parseCondition(st.condition, "Allow").forEach(c => conditions.push(Object.assign({ stmt: st.index }, c))); }
@@ -59,7 +67,7 @@
       (u.g.soft || []).forEach(s => { if (soft.indexOf(s.index) === -1) soft.push(s.index); });
     });
     return {
-      stmtIdx, conditional, conditions, scope,
+      stmtIdx, actions, conditional, conditions, scope,
       scopeNote: notResource ? "Un statement usa NotResource: aplica a todos los recursos excepto los listados." : null,
       denyNote: soft.length ? "Un Deny con condición o con recurso acotado (statement " + soft.join(", ") +
         ") podría bloquear esto. IAM Lens no lo evalúa." : null,
@@ -87,10 +95,11 @@
       ") que quita acciones: el acceso no es total." : null;
 
     m.allows.forEach(st => {
-      const one = [{ g: { st, conditional: !!st.condition, soft: [] } }];
+      const one = raw => [{ raw, g: { st, conditional: !!st.condition, soft: [] } }];
+      const rawOf = low => st.actionsRaw[st.actions.indexOf(low)];
       if (st.actions && (st.actions.indexOf("*") !== -1 || st.actions.indexOf("*:*") !== -1)) {
         if (!m.hardDenies.length) fullAdmin = true;
-        findings.push(Object.assign({}, base, evidence(one), { kind: "wildcard", id: "action-star", sev: "crit", stmt: st.index,
+        findings.push(Object.assign({}, base, evidence(one(rawOf(st.actions.indexOf("*") !== -1 ? "*" : "*:*"))), { kind: "wildcard", id: "action-star", sev: "crit", stmt: st.index,
           title: "Action \"*\" — acceso administrativo total",
           desc: "Esta sentencia permite absolutamente cualquier acción sobre AWS. Equivale a AdministratorAccess.",
           fix: "Reemplazar por la lista mínima de acciones que el rol realmente necesita.", denyNote: hardDenyNote }));
@@ -98,20 +107,20 @@
       const anyRes = st.resources && st.resources.indexOf("*") !== -1;
       (st.actions || []).forEach(a => {
         if (a !== "*" && a !== "*:*" && a.endsWith(":*") && anyRes && !denied(m, a)) {
-          findings.push(Object.assign({}, base, evidence(one), { kind: "wildcard", id: "service-star", sev: "high", stmt: st.index,
+          findings.push(Object.assign({}, base, evidence(one(rawOf(a))), { kind: "wildcard", id: "service-star", sev: "high", stmt: st.index,
             title: `${a} sobre Resource "*"`,
             desc: `Acceso completo al servicio "${a.split(":")[0]}" sobre todos los recursos de la cuenta, sin ninguna restricción.`,
             fix: "Acotar Resource a ARNs específicos y/o listar solo las acciones necesarias." }));
         }
       });
       if (st.actions && st.actions.indexOf("iam:passrole") !== -1 && anyRes && !st.condition && !denied(m, "iam:passrole")) {
-        findings.push(Object.assign({}, base, evidence(one), { kind: "passrole", id: "passrole-unrestricted", sev: "high", stmt: st.index,
+        findings.push(Object.assign({}, base, evidence(one(rawOf("iam:passrole"))), { kind: "passrole", id: "passrole-unrestricted", sev: "high", stmt: st.index,
           title: "iam:PassRole sin restricción de recurso ni condición",
           desc: "Permite pasar CUALQUIER rol de la cuenta a un servicio. Es la pieza más común en cadenas de escalación de privilegios.",
           fix: "Restringir Resource a roles específicos y agregar iam:PassedToService." }));
       }
       if (st.notActions && !st.actions) {
-        findings.push(Object.assign({}, base, evidence(one), { kind: "notaction", id: "allow-notaction", sev: "na", stmt: st.index,
+        findings.push(Object.assign({}, base, evidence(one("NotAction: " + st.notActionsRaw.join(", "))), { kind: "notaction", id: "allow-notaction", sev: "na", stmt: st.index,
           title: "Allow con NotAction: concede todo lo que no está en la lista",
           desc: "Este statement permite todas las acciones de AWS salvo las que lista NotAction" + (C.allResources(st) ? ", sobre todos los recursos" : "") +
                 ", incluidas las que AWS agregue en el futuro. Los riesgos y el blast radius se calculan con todas esas acciones.",
@@ -146,7 +155,7 @@
       const pr = grant(m, "iam:passrole", null);
       if (pr && !findings.some(f => f.id === "passrole-unrestricted")) {
         const p = D.patterns.find(x => x.id === "passrole");
-        if (p) findings.push(Object.assign({}, base, evidence([{ g: pr }]), { kind: "pattern", id: "passrole", sev: "high", stmt: "política",
+        if (p) findings.push(Object.assign({}, base, evidence([{ perm: "iam:passrole", g: pr }]), { kind: "pattern", id: "passrole", sev: "high", stmt: "política",
           title: p.title, desc: p.desc, fix: p.fix, src: collectSources(p.paths), sevBy: p.sevBy }));
       }
     }

@@ -76,9 +76,9 @@ const getJSON = u => new Promise((res, rej) => {
   const external = reqs.filter(u => !u.startsWith(ORIGIN + "/") && !u.startsWith("data:") && !u.startsWith("about:"));
   check("cero peticiones fuera del propio origen (" + reqs.length + " en total)", external.length === 0, external.join(" , "));
 
-  // --- estructura: tres modos, sin botones "Analizar"
-  const struct = await ev("(() => ({ modes: [...document.querySelectorAll('#ws-modes [role=tab]')].map(t => t.id + ':' + t.getAttribute('aria-selected')), panels: ['policy','diff','account'].map(k => document.getElementById('mode-'+k).hidden), h1: document.querySelectorAll('h1').length, oldButtons: ['a-analyze','d-run','c-run','b-run','a-example','a-clear'].filter(i => document.getElementById(i)).length, color: document.querySelector('meta[name=color-scheme]').content, theme: document.documentElement.dataset.theme }))()");
-  check("tres modos (Política · Diff · Cuenta); solo Política visible al entrar; un h1; sin botones Analizar/Comparar/Explicar/Calcular", JSON.stringify(struct.modes) === '["mode-tab-policy:true","mode-tab-diff:false","mode-tab-account:false"]' && JSON.stringify(struct.panels) === "[false,true,true]" && struct.h1 === 1 && struct.oldButtons === 0 && struct.color === "dark light", JSON.stringify(struct));
+  // --- estructura: cuatro modos, sin botones "Analizar"
+  const struct = await ev("(() => ({ modes: [...document.querySelectorAll('#ws-modes [role=tab]')].map(t => t.id + ':' + t.getAttribute('aria-selected')), panels: ['policy','diff','plan','account'].map(k => document.getElementById('mode-'+k).hidden), h1: document.querySelectorAll('h1').length, oldButtons: ['a-analyze','d-run','c-run','b-run','a-example','a-clear'].filter(i => document.getElementById(i)).length, color: document.querySelector('meta[name=color-scheme]').content, theme: document.documentElement.dataset.theme }))()");
+  check("cuatro modos (Política · Diff · Plan · Cuenta); solo Política visible al entrar; un h1; sin botones Analizar/Comparar/Explicar/Calcular", JSON.stringify(struct.modes) === '["mode-tab-policy:true","mode-tab-diff:false","mode-tab-plan:false","mode-tab-account:false"]' && JSON.stringify(struct.panels) === "[false,true,true,true]" && struct.h1 === 1 && struct.oldButtons === 0 && struct.color === "dark light", JSON.stringify(struct));
   const mode = name => ev("document.getElementById('mode-tab-" + name + "').click()");
   const policyText = policy => ev("(() => { const t = document.querySelector('#ed-policy textarea'); t.value = " + JSON.stringify(JSON.stringify(policy)) + "; t.dispatchEvent(new Event('input')); })()");
   const settle = () => sleep(900); // 300 ms de debounce con holgura
@@ -179,17 +179,17 @@ const getJSON = u => new Promise((res, rej) => {
   await mode("diff");
   const dres = () => ev("document.getElementById('diff-body').innerText.replace(/\\s+/g, ' ')");
   const setDiff = (which, pol) => ev("(() => { const t = document.querySelector('#ed-diff-" + which + " textarea'); t.value = " + JSON.stringify(typeof pol === "string" ? pol : JSON.stringify(pol)) + "; t.dispatchEvent(new Event('input')); })()");
-  check("diff: al entrar, encabezado '02 / 05', dos editores etiquetados A · actual y B · propuesta y estado vacío explicativo", await ev("(() => { const s = document.getElementById('mode-diff'); return /02 \\/ 05/.test(s.querySelector('.eyebrow').textContent) && s.querySelectorAll('.ed').length === 2 && /A · actual/.test(s.innerText) && /B · propuesta/.test(s.innerText); })()") && /Pega la política actual en A/.test(await dres()), await dres());
+  check("diff: al entrar, encabezado '02 / 04', dos editores etiquetados A · actual y B · propuesta y estado vacío explicativo", await ev("(() => { const s = document.getElementById('mode-diff'); return /02 \\/ 04/.test(s.querySelector('.eyebrow').textContent) && s.querySelectorAll('.ed').length === 2 && /A · actual/.test(s.innerText) && /B · propuesta/.test(s.innerText); })()") && /Pega la política actual en A/.test(await dres()), await dres());
   await ev("document.querySelector('#ed-diff-a [data-a=sample]').click()"); await settle();
   let dt = await dres();
-  check("diff: ejemplo -> permisos ganados, perdidos, sin cambios y riesgos nuevos de B", /\+6 permisos ganados/.test(dt) && /−0 permisos perdidos/.test(dt) && /sin cambios/.test(dt) && /2 riesgos nuevos/.test(dt), dt.slice(0, 260));
-  check("diff: cambios agrupados por servicio con signo, acción y recurso", await ev("(() => { const g = [...document.querySelectorAll('#diff-body .dgrp')].map(x => x.querySelector('.dgrp-h').innerText.trim().split(/\\s+/)[0]); return JSON.stringify(g) === '[\"ec2\",\"iam\",\"s3\"]' && document.querySelectorAll('#diff-body .dl.add').length === 6 && !!document.querySelector('#diff-body .dl.add .sg') && !!document.querySelector('#diff-body .dl .r'); })()"));
+  check("diff: ejemplo -> 'Amplía el acceso', acciones ganadas y perdidas, riesgos nuevos y la ruta que se abre", /Amplía el acceso/.test(dt) && /\+4 acciones ganadas/.test(dt) && /−0 acciones perdidas/.test(dt) && /2 riesgos nuevos/.test(dt) && /Rutas de escalación que se abren/.test(dt) && /iam:PassRole \+ ec2:RunInstances/.test(dt), dt.slice(0, 400));
+  check("diff: cambios agrupados por servicio con signo, nivel de acceso, acción y recurso", await ev("(() => { const g = [...document.querySelectorAll('#diff-body .dgrp')].map(x => x.querySelector('.dgrp-h').innerText.trim().split(/\\s+/)[0]); return JSON.stringify(g) === '[\"ec2\",\"iam\",\"s3\"]' && document.querySelectorAll('#diff-body .dl.add').length === 4 && /Permisos/.test(document.querySelector('#diff-body .dgrp .lv.perm').textContent) && !!document.querySelector('#diff-body .dl.add .sg') && !!document.querySelector('#diff-body .dl .r'); })()"));
   await setDiff("a", { Statement: [{ Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject"], Resource: "*" }] });
   await setDiff("b", { Statement: [{ Effect: "Allow", Action: ["s3:GetObject"], Resource: "*" }] }); await settle();
   dt = await dres();
-  check("diff: permisos perdidos se muestran tachados y sin riesgos nuevos", /−1 permisos perdidos/.test(dt) && !/riesgo/.test(dt) && await ev("!!document.querySelector('#diff-body .dl.del .a')"), dt.slice(0, 200));
+  check("diff: permisos perdidos se muestran tachados y sin riesgos nuevos", /Reduce el acceso/.test(dt) && /−1 acción perdida/.test(dt) && !/riesgo/.test(dt) && await ev("!!document.querySelector('#diff-body .dl.del .a')"), dt.slice(0, 200));
   await setDiff("b", { Statement: [{ Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject"], Resource: "*" }] }); await settle();
-  check("diff: sin cambios -> estado verde", /Sin cambios de permisos/.test(await dres()));
+  check("diff: sin cambios -> estado verde", /Sin cambios de seguridad/.test(await dres()));
   await setDiff("b", "{ roto"); await sleep(900);
   check("diff: error en B -> 'Política B:' con línea y columna", /Política B: JSON inválido en la línea 1/.test(await dres()), await dres());
   await setDiff("b", ""); await setDiff("a", "{ roto"); await sleep(900);
@@ -211,12 +211,72 @@ const getJSON = u => new Promise((res, rej) => {
   const inj3 = await ev("({ risk: !!document.querySelector('#ws-body #inj-marker, #ws-body img'), pwn: window.__pwn === 1, text: document.getElementById('ws-body').innerText.includes('<img') })");
   check("condiciones y riesgos: HTML pegado (Sid, acciones, operadores) se muestra como texto, no se inserta", inj2.rendered && inj2.text && inj3.text && !inj2.cond && !inj2.editor && !inj3.risk && !inj2.pwn && !inj3.pwn, JSON.stringify([inj2, inj3]));
 
+  // --- Riesgos con condiciones (E2) y Condiciones con avisos de AWS
+  await mode("policy");
+  await analyze({ Statement: [{ Sid: "Pasar", Effect: "Allow", Action: "iam:PassRole", Resource: "*", Condition: { StringEquals: { "iam:PassedToService": "lambda.amazonaws.com" }, Bool: { "aws:MultiFactorAuthPresent": "true" } } },
+    { Sid: "Lambda", Effect: "Allow", Action: ["lambda:CreateFunction", "lambda:InvokeFunction", "ec2:RunInstances"], Resource: "*" },
+    { Sid: "Tags", Effect: "Allow", Action: "ec2:CreateTags", Resource: "*", Condition: { "ForAllValues:StringEquals": { "aws:TagKeys": ["app"] } } }] });
+  const condRisk = await ev("(() => { const rows = [...document.querySelectorAll('#ws-body .fi-h')].map(b => b.innerText.replace(/\\s+/g, ' ')); return { lambda: rows.filter(r => /lambda:CreateFunction/.test(r)), ec2: rows.filter(r => /ec2:RunInstances/.test(r) && /PassRole/.test(r)) }; })()");
+  check("riesgos: PassRole limitado a Lambda abre la ruta de Lambda como 'condicionado' (MFA) y no la de EC2 (iam:PassedToService evaluado)", condRisk.lambda.length > 0 && condRisk.lambda.every(r => /condicionado/.test(r)) && condRisk.ec2.length === 0, JSON.stringify(condRisk));
+  await ev("[...document.querySelectorAll('#ws-body .fi-h')].find(b => /lambda:CreateFunction/.test(b.innerText)).click()");
+  check("riesgos: el hallazgo condicionado explica la condición que falta comprobar", /Condicionado, no evaluado/.test(await body()) && /se usó MFA/.test(await body()), (await body()).slice(0, 300));
+  await ev("document.getElementById('tab-cond').click()");
+  const cw = await body();
+  check("condiciones: aviso de AWS para ForAllValues sin Null en un Allow, con enlace a la fuente", /ForAllValues/.test(cw) && /Null/.test(cw) && await ev("[...document.querySelectorAll('#ws-body .note.warn a')].some(a => /^https:\\/\\/docs\\.aws\\.amazon\\.com\\//.test(a.href) && /noopener/.test(a.rel))"), cw.slice(0, 300));
+  check("condiciones: el contador cuenta solo los statements con Condition", await ev("document.getElementById('cnt-cond').textContent") === "2");
+
+  // --- Exportar a Markdown (copiar y descargar) desde Política
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("Browser.grantPermissions", { origin: ORIGIN, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+  await ev("document.querySelector('#ws-body [data-exp=copy]').click()"); await sleep(400);
+  const mdCopy = await ev("(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return 'ERR:' + e.name; } })()");
+  check("exportar: Copiar pone el reporte Markdown en el portapapeles (riesgos, condiciones y blast radius)", /^<!-- iam-lens-report -->\n# IAM Lens · Política/.test(mdCopy) && /## Riesgos/.test(mdCopy) && /## Condiciones/.test(mdCopy) && /## Blast radius/.test(mdCopy), String(mdCopy).slice(0, 200));
+  const dlDir = fs.mkdtempSync(os.tmpdir() + "/iamlens-dl-");
+  await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dlDir, eventsEnabled: true });
+  await ev("document.querySelector('#ws-body [data-exp=mask]').click()");
+  await ev("document.querySelector('#ws-body [data-exp=download]').click()"); await sleep(1500);
+  const dlFile = path.join(dlDir, "iam-lens-politica.md");
+  const dl = fs.existsSync(dlFile) ? fs.readFileSync(dlFile, "utf8") : "";
+  check("exportar: Descargar .md guarda el reporte (Blob local, permitido por la CSP) con los IDs ocultos si se marca la opción", /^<!-- iam-lens-report -->/.test(dl) && /IDs de cuenta se muestran ocultos/.test(dl), dl.slice(0, 120) || "(no se descargó)");
+  try { fs.rmSync(dlDir, { recursive: true, force: true }); } catch (e) { /* ignorar */ }
+
+  // --- Detección: un plan pegado en Política ofrece el modo Plan
+  const planExample = await ev("JSON.stringify(IAMLensData.planExample)");
+  await ev("(() => { const t = document.querySelector('#ed-policy textarea'); t.value = " + JSON.stringify(planExample) + "; t.dispatchEvent(new Event('input')); })()"); await sleep(900);
+  check("detección: un plan pegado en Política avisa 'Esto parece un plan de Terraform' y ofrece abrirlo", /Esto parece un plan de Terraform/.test(await body()) && await ev("!!document.querySelector('#ws-body [data-act=to-plan]')"), (await body()).slice(0, 200));
+  await ev("document.querySelector('#ws-body [data-act=to-plan]').click()"); await sleep(900);
+
+  // --- Modo Plan
+  const pl = await ev("(() => { const s = document.getElementById('mode-plan'); return { visible: !s.hidden, sel: document.getElementById('mode-tab-plan').getAttribute('aria-selected'), eyebrow: s.querySelector('.eyebrow').textContent, text: document.getElementById('plan-body').innerText.replace(/\\s+/g, ' '), loaded: document.querySelector('#ed-plan textarea').value.length > 100, status: document.querySelector('#ed-plan .ed-f').innerText }; })()");
+  check("plan: 'Abrir en el modo Plan' cambia de modo y carga el plan; encabezado '03 / 04'; pie con recursos y versión de Terraform", pl.visible && pl.sel === "true" && pl.loaded && /03 \/ 04/.test(pl.eyebrow) && /5 recursos en el plan · Terraform 1\.17\.3/.test(pl.status), JSON.stringify(pl).slice(0, 300));
+  check("plan: resumen 'Amplía el acceso', rutas nuevas, rutas sin condición y rutas que se cierran", /Amplía el acceso/.test(pl.text) && /1 ruta de escalación nueva/.test(pl.text) && /1 ruta sin condición ahora/.test(pl.text) && /8 rutas que se cierran/.test(pl.text), pl.text.slice(0, 300));
+  check("plan: la ruta que se abre es la confianza de 'app' en otra cuenta; la que pierde la condición, PassRole + RunInstances", /Rutas de escalación que se abren/.test(pl.text) && /El rol confía en la raíz de otra cuenta, 999988887777/.test(pl.text) && /Ya existían y ahora no dependen de una condición/.test(pl.text) && /iam:PassRole \+ ec2:RunInstances/.test(pl.text), pl.text.slice(0, 500));
+  check("plan: cambios por recurso con su tipo de cambio y la marca 'amplía el acceso'", await ev("(() => { const rows = [...document.querySelectorAll('#plan-body .fi-h[data-key^=\"r|\"]')].map(b => b.innerText.replace(/\\s+/g, ' ')); return rows.length === 4 && rows.some(r => /Se borra.*aws_iam_role_policy\\.legacy/i.test(r)) && rows.some(r => /Se modifica.*aws_iam_policy\\.app.*amplía el acceso/i.test(r)); })()"));
+  await ev("[...document.querySelectorAll('#plan-body .fi-h')].find(b => /aws_iam_policy\\.app/.test(b.innerText) && /^r\\|/.test(b.dataset.key)).click()"); await sleep(200);
+  const planRes = await ev("document.getElementById('plan-body').innerText.replace(/\\s+/g, ' ')");
+  check("plan: abrir un recurso muestra su diff de seguridad (acciones de s3 por nivel, recurso ampliado, PassRole sin restricción)", /Amplía el acceso/.test(planRes) && /ahora también arn:aws:s3:::iam-lens-fixture\/\*/.test(planRes) && /iam:PassRole sin restricción/.test(planRes) && await ev("!!document.querySelector('#plan-body [data-res] .dgrp .lv')"), planRes.slice(0, 400));
+  await ev("[...document.querySelectorAll('#plan-body .fi-h')].find(b => /aws_iam_role\\.app/.test(b.innerText) && /^r\\|/.test(b.dataset.key)).click()"); await sleep(200);
+  check("plan: abrir la trust policy muestra en quién empieza a confiar", /Ahora confía en AWS:arn:aws:iam::999988887777:root/.test(await ev("document.getElementById('plan-body').innerText.replace(/\\s+/g, ' ')")));
+  await ev("document.querySelector('#plan-body [data-exp=copy]').click()"); await sleep(400);
+  const planMd = await ev("(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return 'ERR:' + e.name; } })()");
+  check("plan: Copiar el Markdown del plan (el mismo reporte de la CLI y la Action)", /# IAM Lens · terraform plan/.test(planMd) && /## Rutas de escalación que se abren/.test(planMd) && /## Cambios por recurso/.test(planMd), String(planMd).slice(0, 200));
+  check("plan: aviso de valores sensibles, comando de filtrado con Copiar y plan-filter.jq publicado igual al del repo", await ev("(() => { const w = document.getElementById('plan-warn'); return /texto plano/.test(w.innerText) && !!w.querySelector('a[href=\"plan-filter.jq\"][download]') && /jq -f plan-filter\\.jq/.test(document.getElementById('plan-cmd-code').textContent); })()") &&
+    await new Promise(res => http.get(ORIGIN + "/plan-filter.jq", r => { let t = ""; r.on("data", d => t += d); r.on("end", () => res(r.statusCode === 200 && t === fs.readFileSync(path.join(__dirname, "..", "scripts", "plan-filter.jq"), "utf8"))); }).on("error", () => res(false))));
+  await ev("(() => { const t = document.querySelector('#ed-plan textarea'); t.value = JSON.stringify({ Statement: [] }); t.dispatchEvent(new Event('input')); })()"); await sleep(900);
+  check("plan: una política pegada en Plan avisa que no es un plan y ofrece el modo Política", /no un plan de Terraform/.test(await ev("document.getElementById('plan-body').innerText")) && await ev("!!document.querySelector('#plan-body [data-go=policy]')"));
+  const planEvil = { format_version: "1.2", resource_changes: [{ address: "aws_iam_role." + PAY, mode: "managed", type: "aws_iam_role", name: "x", change: { actions: ["create"], before: null, after_unknown: {},
+    after: { name: PAY, assume_role_policy: JSON.stringify({ Statement: [{ Effect: "Allow", Principal: "*", Action: "sts:AssumeRole" }] }) } } }] };
+  await ev("(() => { const t = document.querySelector('#ed-plan textarea'); t.value = " + JSON.stringify(JSON.stringify(planEvil)) + "; t.dispatchEvent(new Event('input')); })()"); await sleep(900);
+  await ev("document.querySelectorAll('#plan-body .fi-h').forEach(b => b.click())"); await sleep(200);
+  const inj4 = await ev("({ el: !!document.querySelector('#plan-body #inj-marker, #plan-body img'), pwn: window.__pwn === 1, text: document.getElementById('plan-body').innerText.includes('<img') })");
+  check("plan: nombres hostiles del plan se muestran como texto, no se insertan", inj4.text && !inj4.el && !inj4.pwn, JSON.stringify(inj4));
+
   // --- Modo cuenta: aviso obligatorio, carga real de archivo y escape de nombres del archivo
   await mode("account");
   const accState = () => ev("(() => ({ intake: !document.getElementById('acc-intake').hidden, gate: !!document.getElementById('acc-gate').offsetParent, ack: document.getElementById('acc-ack').checked, dropOff: document.getElementById('acc-drop').classList.contains('dis'), fileOff: document.getElementById('acc-file').disabled, exOff: document.getElementById('acc-example').disabled, res: !document.getElementById('acc-results').hidden }))()");
   let st = await accState();
   check("cuenta: al entrar se ve el aviso; zona de carga y ejemplo deshabilitados hasta marcar la casilla", st.intake && st.gate && !st.ack && st.dropOff && st.fileOff && st.exOff && !st.res, JSON.stringify(st));
-  check("cuenta: encabezado '05 / 05' con el texto del modo", await ev("(() => { const s = document.getElementById('mode-account'); return /05 \\/ 05/.test(s.querySelector('.eyebrow').textContent) && /Carga el inventario de IAM de una cuenta/.test(s.querySelector('.sub').textContent) && /Usa este modo con precaución/.test(s.innerText); })()"));
+  check("cuenta: encabezado '04 / 04' con el texto del modo", await ev("(() => { const s = document.getElementById('mode-account'); return /04 \\/ 04/.test(s.querySelector('.eyebrow').textContent) && /Carga el inventario de IAM de una cuenta/.test(s.querySelector('.sub').textContent) && /Usa este modo con precaución/.test(s.innerText); })()"));
   const cmdWant = "aws iam get-account-authorization-details --output json --query '{\n    UserDetailList: UserDetailList,";
   const cmdInfo = async () => ev("(() => { const g = document.getElementById('acc-gate'), pre = document.querySelector('#acc-gate .term pre'); return { code: document.getElementById('acc-cmd-code').textContent, inPre: !!pre, gateOverflow: g.scrollWidth - g.clientWidth, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, copy: !!document.getElementById('acc-copy') }; })()");
   let ci = await cmdInfo();
@@ -330,7 +390,7 @@ const getJSON = u => new Promise((res, rej) => {
   check("cuenta: 'Cerrar archivo' borra todo de memoria y vuelve a pedir el reconocimiento", st.intake && st.gate && !st.ack && st.fileOff && !st.res && emptied, JSON.stringify(st));
   const reqs2 = events.filter(e => e.method === "Network.requestWillBeSent").map(e => e.params.request.url);
   const external2 = reqs2.filter(u => !u.startsWith(ORIGIN + "/") && !u.startsWith("data:") && !u.startsWith("about:"));
-  check("cero peticiones fuera del origen tras usar las cinco herramientas con un archivo real", external2.length === 0, external2.join(" , "));
+  check("cero peticiones fuera del origen tras usar todos los modos (con un plan y un archivo de cuenta)", external2.length === 0, external2.join(" , "));
   check("sin almacenamiento local, de sesión ni cookies", await ev("localStorage.length === 0 && sessionStorage.length === 0 && document.cookie === ''"));
 
   // --- tema: sigue al sistema al entrar, el interruptor cambia solo la sesión, y no se guarda
@@ -380,15 +440,33 @@ const getJSON = u => new Promise((res, rej) => {
     const scan = async label => { const o = await ev("(() => { const de = document.documentElement; const bad = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > de.clientWidth + 1 && !e.closest('.ed-body, .mx, .route, .term pre, .ws-tabs, .idl-list, .journey, .steps') && getComputedStyle(e).position !== 'fixed' && !e.closest('.sr-only') && !e.classList.contains('sr-only') && !e.classList.contains('skip'); }).slice(0, 3).map(e => e.tagName + '.' + e.className); return { dx: de.scrollWidth - de.clientWidth, bad }; })()"); if (o.dx > 0 || o.bad.length) overflow.push(w + "px " + label + ": dx=" + o.dx + " " + o.bad.join(",")); };
     for (const t of ["risk", "cond", "blast"]) { await ev("document.getElementById('tab-" + t + "').click()"); await scan("política/" + t); }
     await ev("document.getElementById('mode-tab-diff').click()"); await ev("document.querySelector('#ed-diff-a [data-a=sample]').click()"); await sleep(600); await scan("diff");
+    await ev("document.getElementById('mode-tab-plan').click()"); await ev("document.querySelector('#ed-plan [data-a=sample]').click()"); await sleep(700);
+    await ev("(() => { const b = document.querySelector('#plan-body .fi-h[data-key^=\"r|\"]'); if (b) b.click(); })()"); await sleep(200); await scan("plan");
     await ev("document.getElementById('mode-tab-account').click()"); await scan("cuenta/aviso");
     await ev("document.getElementById('acc-ack').click()"); await ev("document.getElementById('acc-example').click()"); await sleep(700); await scan("cuenta/resultados");
   }
-  check("responsive: sin desborde horizontal de la página a 1440, 1024, 768 y 390 px en los tres modos", overflow.length === 0, overflow.join(" | "));
+  check("responsive: sin desborde horizontal de la página a 1440, 1024, 768 y 390 px en los cuatro modos", overflow.length === 0, overflow.join(" | "));
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 2000, deviceScaleFactor: 1, mobile: false });
   const mobileNav = await (async () => { await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await send("Page.navigate", { url: SITE }); await sleep(1000);
     return ev("(() => { const tabs = [...document.querySelectorAll('#ws-modes [role=tab]')]; return { hints: tabs.every(t => getComputedStyle(t.querySelector('.m-t')).display === 'none'), names: tabs.every(t => t.getAttribute('aria-label')), small: tabs.every(t => t.getBoundingClientRect().height >= 32 && t.getBoundingClientRect().width >= 36), taFont: getComputedStyle(document.querySelector('#ed-policy textarea')).fontSize }; })()"); })();
   check("móvil (390 px): el selector de modo queda solo con íconos (con nombre accesible) y el editor usa 16 px para evitar el zoom de iOS", mobileNav.hints && mobileNav.names && mobileNav.small && mobileNav.taFont === "16px", JSON.stringify(mobileNav));
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 2000, deviceScaleFactor: 1, mobile: false });
+
+  // --- página "Usar en tu CI"
+  await send("Page.navigate", { url: ORIGIN + "/ci.html" }); await sleep(1200);
+  const ciP = await ev("({ h1: document.querySelector('h1').textContent, terms: document.querySelectorAll('.term').length, ext: [...document.querySelectorAll('a[href^=http]')].every(a => /noopener/.test(a.rel) && a.target === '_blank'), docs: ['docs/cli.md', 'docs/github-actions.md', 'docs/otros-ci.md'].every(d => document.querySelector('a[href$=\"' + d + '\"]')), theme: document.documentElement.dataset.theme, dx: document.documentElement.scrollWidth - document.documentElement.clientWidth })");
+  check("CI: la página explica terminal, GitHub Actions y otros CI, enlaza las tres guías y no desborda", /Usar IAM Lens en tu CI/.test(ciP.h1) && ciP.terms === 3 && ciP.ext && ciP.docs && !!ciP.theme && ciP.dx <= 0, JSON.stringify(ciP));
+  await send("Browser.grantPermissions", { origin: ORIGIN, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+  await ev("document.querySelector('[data-copy=cmd-gha]').click()"); await sleep(300);
+  check("CI: Copiar copia el bloque de GitHub Actions", /uses: gerardokaztro\/iam-lens@<sha>/.test(await ev("(async () => { try { return await navigator.clipboard.readText(); } catch (e) { return 'ERR'; } })()")));
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send("Page.navigate", { url: ORIGIN + "/ci.html" }); await sleep(900);
+  check("CI: sin desborde a 390 px", await ev("document.documentElement.scrollWidth - document.documentElement.clientWidth") <= 0);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 2000, deviceScaleFactor: 1, mobile: false });
+  const ciProblems = events.filter(e => (e.method === "Log.entryAdded" && ["error", "warning"].includes(e.params.entry.level)) || e.method === "Runtime.exceptionThrown");
+  check("CI: sin errores de consola ni de CSP", ciProblems.length === 0, ciProblems.map(p => JSON.stringify(p.params).slice(0, 250)).join(" | "));
+  await send("Page.navigate", { url: SITE }); await sleep(1000);
+  check("barra superior y pie enlazan a 'Usar en tu CI'", await ev("!!document.querySelector('.top-links a[href=\"ci.html\"]') && !!document.querySelector('#credits a[href=\"ci.html\"]')"));
 
   // --- página de licencias (comparte la hoja de estilos; no tiene scripts propios salvo el del tema)
   await send("Page.navigate", { url: ORIGIN + "/third-party-notices.html" }); await sleep(1200);

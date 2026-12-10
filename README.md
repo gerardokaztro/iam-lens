@@ -119,7 +119,7 @@ Abre http://localhost:8000. También funciona abriendo `public/index.html` direc
 
 ### Auditar el código
 
-Todo lo que se publica está en `public/`. Son unas 3.000 líneas de JavaScript propio, sin dependencias ni paso de build. Este comando no debería imprimir nada, porque el sitio no usa ninguna API de red ni de almacenamiento:
+Todo lo que se publica está en `public/`. Son unas 3.700 líneas de JavaScript propio, sin dependencias ni paso de build. Este comando no debería imprimir nada, porque el sitio no usa ninguna API de red ni de almacenamiento:
 
 ```bash
 grep -rnE "fetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|document\.cookie" public/js
@@ -145,16 +145,22 @@ public/                       # lo único que se publica
   index.html  styles.css      # tokens y temas (oscuro y claro) en styles.css
   fonts/                      # Poppins (SIL OFL 1.1, con su OFL.txt); CSP: font-src 'self'
   third-party-notices.html    # licencias de las fuentes de datos (generado)
+  ci.html  js/ci.js           # página "Usar en tu CI"
+  plan-filter.jq              # copia de scripts/plan-filter.jq, para descargarla desde el modo Plan
   js/theme-init.js            # fija el tema antes del primer pintado (carga en <head>)
-  js/{shared,analyzer,diff,conditions,blast-radius}.js  # motor + render de cada herramienta (sin DOM)
+  js/{analyzer,diff,conditions,blast-radius}.js  # render de cada herramienta sobre el motor de js/engine (sin DOM)
+  js/shared.js                # utilidades compartidas (escape, lectura del texto pegado, íconos, pestañas)
   js/editor.js                # editor de políticas (textarea + resaltado, errores con línea y columna)
   js/workspace.js             # modos Política y Diff: conecta editores, motores y resultados
+  js/plan.js                  # modo Plan: plan de Terraform por recurso y por identidad
+  js/export.js                # exportar a Markdown (copiar o descargar) desde Política, Diff y Plan
   js/app.js                   # modos, pestañas ARIA y tema
   js/account-engine.js        # modo cuenta: motor (sin DOM, se prueba en Node)
   js/account.js               # modo cuenta: pantalla, aviso y carga del archivo
   js/data/access-levels.js    # nivel de acceso por acción IAM (generado)
   js/data/privesc-patterns.js # patrones de escalación y métodos laterales (generado)
   js/data/account-example.js  # cuenta de ejemplo ficticia para el modo cuenta (escrita a mano)
+  js/data/plan-example.js     # plan de ejemplo ficticio para el modo Plan (= tests/fixtures/terraform/update.filtered.plan.json)
   js/data/condition-keys.js   # claves de condición y su tipo (generado)
   js/engine/                  # motor sin DOM, compartido con la CLI y la Action:
                               #   core, conditions, policy, diff, terraform, detect, report-md
@@ -163,6 +169,7 @@ action.yml  package.json      # definición de la Action y de la CLI para npx (s
 docs/                         # guías de la CLI, GitHub Actions y otros CI
 tests/                        # pruebas de lógica, renderizado y navegador (no se publica)
   fixtures/terraform/         # planes reales de prueba, generados con generate.sh (credenciales falsas, sin llamar a AWS)
+  fixtures/legacy/            # analizador y blast radius de la etapa 2, referencia de las pruebas de regresión
 scripts/                      # generador de los datos (no se publica)
   build-data.py  privesc_lib.py
   validate-access-levels.py   # compara la tabla de niveles de acceso con la referencia de AWS
@@ -176,7 +183,7 @@ scripts/                      # generador de los datos (no se publica)
 amplify.jsonc                 # configuración de Amplify Gen 3 (solo hosting)
 ```
 
-Los archivos de `public/js/data/` (salvo `account-example.js`) y `public/third-party-notices.html` son **generados**: no se editan a mano.
+Los archivos de `public/js/data/` (salvo `account-example.js` y `plan-example.js`) y `public/third-party-notices.html` son **generados**: no se editan a mano.
 
 ### Proponer o cambiar un patrón de escalación
 

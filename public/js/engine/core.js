@@ -43,6 +43,9 @@
       effect: st.Effect === "Allow" || st.Effect === "Deny" ? st.Effect : null,
       actions: has(st, "Action") ? lower(st.Action) : null,
       notActions: has(st, "NotAction") ? lower(st.NotAction) : null,
+      // Tal como las escribió el usuario (para mostrarlas); mismo orden que actions / notActions.
+      actionsRaw: has(st, "Action") ? asList(st.Action).map(String) : null,
+      notActionsRaw: has(st, "NotAction") ? asList(st.NotAction).map(String) : null,
       resources: has(st, "Resource") ? asList(st.Resource).map(String) : null,
       notResources: has(st, "NotResource") ? asList(st.NotResource).map(String) : null,
       principal: has(st, "Principal") ? st.Principal : undefined,
