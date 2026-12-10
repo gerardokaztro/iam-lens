@@ -3,12 +3,14 @@
 
 Salida (scripts clásicos, cargables bajo la CSP del sitio, que prohíbe fetch/XHR):
   public/js/data/access-levels.js      niveles de acceso por acción IAM (Policy Sentry)
+  public/js/data/condition-keys.js     claves de condición y su tipo (Policy Sentry + claves globales de AWS)
   public/js/data/privesc-patterns.js   patrones de escalación (pathfinding.cloud, cloud-audit, Pacu + propios)
   public/third-party-notices.html      licencias de las fuentes, copiadas textualmente
   scripts/reports/privesc-report.md    qué se hizo con cada entrada de cada fuente (auditoría)
 
 Uso (cada --flag es un checkout local del repo indicado; ver README):
   python3 scripts/build-data.py access-levels --policy-sentry DIR
+  python3 scripts/build-data.py condition-keys --policy-sentry DIR
   python3 scripts/build-data.py privesc --pathfinding DIR --cloud-audit DIR --pacu DIR
   python3 scripts/build-data.py notices --policy-sentry DIR --pathfinding DIR --cloud-audit DIR --pacu DIR
 
@@ -128,6 +130,85 @@ def build_access_levels(policy_sentry_dir):
     size = write_js(out, "accessLevels", {"meta": meta, "services": services}, header)
     print("access-levels: %d servicios, %d acciones -> %s (%.0f KB)" % (len(services), total_actions, out.relative_to(ROOT), size / 1024))
     print("  por nivel:", meta["counts"])
+
+
+# ---------------------------------------------------------------------------------------------
+# Claves de condición
+# ---------------------------------------------------------------------------------------------
+# Tipo de dato -> código corto. Policy Sentry usa String, ArrayOfString, ARN, ArrayOfARN, Bool, ArrayOfBool, Numeric,
+# Date e IPAddress; la página de AWS de claves globales usa String, ARN, Boolean, Date, Numeric e "IP address".
+TYPE_CODES = {"String": "S", "ARN": "A", "Bool": "B", "Boolean": "B", "Numeric": "N", "Date": "D",
+              "IPAddress": "I", "IP address": "I", "Date, Numeric": "DN"}
+GLOBAL_KEYS = ROOT / "scripts" / "data" / "global-condition-keys.json"
+
+
+def type_code(name):
+    """'ArrayOfString' -> 'Sm' (m = varios valores). Corta si aparece un tipo nuevo, en vez de adivinarlo."""
+    multi = name.startswith("ArrayOf")
+    base = name[len("ArrayOf"):] if multi else name
+    if base not in TYPE_CODES:
+        sys.exit("Tipo de clave de condición desconocido: %r" % name)
+    return TYPE_CODES[base] + ("m" if multi else "")
+
+
+def template_cut(key):
+    """'ec2:ResourceTag/${TagKey}' -> 'ec2:resourcetag/' (clave con sufijo variable); None si no tiene."""
+    low = key.lower()
+    cuts = [i for i in (low.find("${"), low.find("<")) if i >= 0]
+    return low[:min(cuts)] if cuts else None
+
+
+def build_condition_keys(policy_sentry_dir):
+    src = Path(policy_sentry_dir) / "policy_sentry" / "shared" / "data" / "iam-definition.json"
+    db = json.loads(src.read_text(encoding="utf-8"))
+    db.pop("policy_sentry_schema_version", None)
+    service, service_prefix, conflicts = {}, {}, []
+    for _, svc in sorted(db.items()):
+        for key, cond in sorted(svc.get("conditions", {}).items()):
+            if key.lower().startswith("aws:"):
+                continue  # las globales salen de la página de AWS (scripts/data/global-condition-keys.json)
+            code = type_code(cond["type"])
+            cut = template_cut(key)
+            target, k = (service_prefix, cut) if cut else (service, key.lower())
+            if k in target and target[k] != code:
+                conflicts.append(k)
+                target[k] = "?"  # dos servicios declaran tipos distintos: no se emiten avisos de tipo para esta clave
+            else:
+                target.setdefault(k, code)
+
+    g = json.loads(GLOBAL_KEYS.read_text(encoding="utf-8"))
+    glob, glob_prefix = {}, {}
+    for e in g["keys"]:
+        row = [e["key"], TYPE_CODES[e["type"]], 1 if e["multi"] else 0, e["anchor"], e["es"]]
+        if e.get("prefix"):
+            glob_prefix[template_cut(e["key"]) or e["key"].lower().split("/")[0] + "/"] = row
+        else:
+            glob[e["key"].lower()] = row
+
+    git = git_info(policy_sentry_dir) or {}
+    meta = {
+        "policySentry": {"commit": git.get("commit"), "commitDate": git.get("date"),
+                         "file": "policy_sentry/shared/data/iam-definition.json"},
+        "globals": {"source": g["source"], "verified": g["verified"]},
+        "counts": {"global": len(glob) + len(glob_prefix), "service": len(service), "servicePrefix": len(service_prefix),
+                   "typeConflicts": len(set(conflicts))},
+    }
+    payload = {"meta": meta, "global": glob, "globalPrefix": glob_prefix, "service": service,
+               "servicePrefix": service_prefix,
+               "deprecated": {d["key"].lower(): [d["replacement"], d["doc"]] for d in g["deprecated"]},
+               "untrustworthy": [k.lower() for k in g["untrustworthy"]["keys"]]}
+    header = [
+        "AUTO-GENERADO por scripts/build-data.py. No editar a mano.",
+        "Claves de condición de IAM y su tipo de dato.",
+        "Globales (aws:*): página de AWS 'AWS global condition context keys', verificada el %s; textos de IAM Lens." % g["verified"],
+        "De servicio: Policy Sentry (Salesforce, MIT) @ %s (%s)." % (git.get("commit", "?"), git.get("date", "?")),
+        "Tipos: S String, A ARN, B Bool, N Numeric, D Date, I IP, DN Date o Numeric; sufijo m = varios valores; ? = tipos en conflicto.",
+    ]
+    out = OUT_DIR / "condition-keys.js"
+    size = write_js(out, "conditionKeys", payload, header)
+    print("condition-keys: %d globales, %d de servicio (+%d con sufijo variable), %d en conflicto -> %s (%.0f KB)" % (
+        meta["counts"]["global"], len(service), len(service_prefix), meta["counts"]["typeConflicts"],
+        out.relative_to(ROOT), size / 1024))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -679,6 +760,8 @@ def main():
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_al = sub.add_parser("access-levels", help="genera public/js/data/access-levels.js")
     p_al.add_argument("--policy-sentry", required=True, help="checkout de salesforce/policy_sentry")
+    p_ck = sub.add_parser("condition-keys", help="genera public/js/data/condition-keys.js")
+    p_ck.add_argument("--policy-sentry", required=True, help="checkout de salesforce/policy_sentry")
     p_pe = sub.add_parser("privesc", help="genera public/js/data/privesc-patterns.js y el reporte de auditoría")
     p_pe.add_argument("--pathfinding", required=True, help="checkout de DataDog/pathfinding.cloud")
     p_pe.add_argument("--cloud-audit", required=True, help="checkout de gebalamariusz/cloud-audit")
@@ -692,6 +775,8 @@ def main():
     args = parser.parse_args()
     if args.cmd == "access-levels":
         build_access_levels(args.policy_sentry)
+    elif args.cmd == "condition-keys":
+        build_condition_keys(args.policy_sentry)
     elif args.cmd == "privesc":
         build_privesc(args)
     elif args.cmd == "notices":
