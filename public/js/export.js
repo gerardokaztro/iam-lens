@@ -4,7 +4,7 @@
 (function(){
   const L = window.IAMLens;
   const { esc, icon } = L;
-  const VERSION = "0.3.0"; // igual que package.json (tests/test-assets.js lo verifica)
+  const VERSION = "1.0.0"; // igual que package.json (tests/test-assets.js lo verifica)
   let uid = 0;
 
   // Barra con los dos botones y la opción de ocultar IDs de cuenta. name: nombre base del archivo.

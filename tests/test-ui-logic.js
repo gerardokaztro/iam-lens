@@ -123,7 +123,7 @@ console.log("ok 4: condiciones (cláusulas, Deny, avisos con fuente, desconocido
 // 4b) exportar: la barra y el Markdown que arma el motor
 assert(/data-exp="copy"/.test(L.exporter.barHtml("x")) && /data-exp="download"/.test(L.exporter.barHtml("x")) && /data-exp="mask"/.test(L.exporter.barHtml("x")));
 const md = L.exporter.markdown({ kind: "diff", data: L.diff.diffPolicies(A, B) }, true);
-assert(/^<!-- iam-lens-report -->\n# IAM Lens · Diff de seguridad/.test(md) && /IDs de cuenta se muestran ocultos/.test(md) && /0\.3\.0/.test(md));
+assert(/^<!-- iam-lens-report -->\n# IAM Lens · Diff de seguridad/.test(md) && /IDs de cuenta se muestran ocultos/.test(md) && new RegExp(L.exporter.VERSION.replace(/\./g, "\\.")).test(md));
 console.log("ok 4b: exportar a Markdown");
 
 // 5) modo cuenta: el motor entrega las políticas evaluadas de cada identidad (también las heredadas por grupo)
