@@ -93,7 +93,7 @@ Abre http://localhost:8000. También funciona abriendo `public/index.html` direc
 
 ### Auditar el código
 
-Todo lo que se publica está en `public/`. Son unas 1.000 líneas de JavaScript propio, sin dependencias ni paso de build. Este comando no debería imprimir nada, porque el sitio no usa ninguna API de red ni de almacenamiento:
+Todo lo que se publica está en `public/`. Son unas 1.900 líneas de JavaScript propio, sin dependencias ni paso de build. Este comando no debería imprimir nada, porque el sitio no usa ninguna API de red ni de almacenamiento:
 
 ```bash
 grep -rnE "fetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|document\.cookie" public/js
@@ -116,9 +116,14 @@ El E2E levanta su propio servidor y comprueba, entre otras cosas, que no haya ni
 
 ```
 public/                       # lo único que se publica
-  index.html  styles.css
+  index.html  styles.css      # tokens y temas (oscuro y claro) en styles.css
+  fonts/                      # Poppins (SIL OFL 1.1, con su OFL.txt); CSP: font-src 'self'
   third-party-notices.html    # licencias de las fuentes de datos (generado)
-  js/{shared,analyzer,diff,conditions,blast-radius,app,ui}.js
+  js/theme-init.js            # fija el tema antes del primer pintado (carga en <head>)
+  js/{shared,analyzer,diff,conditions,blast-radius}.js  # motor + render de cada herramienta (sin DOM)
+  js/editor.js                # editor de políticas (textarea + resaltado, errores con línea y columna)
+  js/workspace.js             # modos Política y Diff: conecta editores, motores y resultados
+  js/app.js                   # modos, pestañas ARIA y tema
   js/account-engine.js        # modo cuenta: motor (sin DOM, se prueba en Node)
   js/account.js               # modo cuenta: pantalla, aviso y carga del archivo
   js/data/access-levels.js    # nivel de acceso por acción IAM (generado)
@@ -193,6 +198,9 @@ AWS no publica un nivel único por acción, sino indicadores que pueden coincidi
 - **Analizador**: patrones de [pathfinding.cloud](https://pathfinding.cloud) (Datadog, Apache-2.0), [cloud-audit](https://github.com/gebalamariusz/cloud-audit) (Mariusz Gebala, MIT) y [Pacu](https://github.com/RhinoSecurityLabs/pacu) (Rhino Security Labs, BSD-3-Clause), más los patrones propios de IAM Lens. Cada patrón lleva sus fuentes.
 
 Las licencias completas de esos proyectos están en [`public/third-party-notices.html`](public/third-party-notices.html).
+
+### Tipografía
+La interfaz usa [Poppins](https://github.com/itfoundry/Poppins) (The Poppins Project Authors, licencia [SIL Open Font License 1.1](public/fonts/OFL.txt)). Los archivos de `public/fonts/` son los originales convertidos a WOFF2 sin cambiar sus glifos ni sus métricas, y viajan con el texto de la licencia.
 
 ## Publicar tu propia copia (opcional)
 

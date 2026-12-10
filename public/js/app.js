@@ -1,27 +1,35 @@
-// Navegación entre pestañas (patrón WAI-ARIA tabs: flechas, Home/End, tabindex itinerante).
+// Navegación: modos (Política · Diff · Cuenta) y tema claro/oscuro. Todo vive en memoria: nada se guarda.
 (function(){
-  const tabs = Array.from(document.querySelectorAll('.tab'));
-  function tabSwitch(name, focus){
-    tabs.forEach(t => {
-      const on = t.dataset.tab === name;
-      t.classList.toggle('active', on);
-      t.setAttribute('aria-selected', on ? 'true' : 'false');
-      t.tabIndex = on ? 0 : -1;
-      if (on && focus) t.focus();
-    });
-    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+  const L = window.IAMLens;
+  const $ = id => document.getElementById(id);
+  const modesEl = $("ws-modes");
+  if (!modesEl) return;
+  const panels = { policy: $("mode-policy"), diff: $("mode-diff"), account: $("mode-account") };
+
+  function setMode(name){
+    Object.keys(panels).forEach(k => { panels[k].hidden = k !== name; });
+    window.scrollTo(0, 0);
   }
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => tabSwitch(t.dataset.tab));
-    t.addEventListener('keydown', e => {
-      let j = null;
-      if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
-      else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
-      else if (e.key === 'Home') j = 0;
-      else if (e.key === 'End') j = tabs.length - 1;
-      if (j === null) return;
-      e.preventDefault();
-      tabSwitch(tabs[j].dataset.tab, true);
-    });
-  });
+  const tabs = L.setupTabs(modesEl, btn => setMode(btn.dataset.mode));
+  // Para enlaces internos ("Modo cuenta" en la nota de Riesgos).
+  L.goMode = name => { const b = $("mode-tab-" + name); if (b) { tabs.select(b, false); b.focus(); } };
+
+  // ---- tema ----
+  const root = document.documentElement, meta = document.querySelector('meta[name="theme-color"]');
+  const dark = $("theme-dark"), light = $("theme-light");
+  let chosen = false; // si la persona eligió un tema, deja de seguir al sistema
+  function setTheme(t){
+    root.setAttribute("data-theme", t);
+    dark.classList.toggle("on", t === "dark"); light.classList.toggle("on", t === "light");
+    dark.setAttribute("aria-pressed", t === "dark" ? "true" : "false"); light.setAttribute("aria-pressed", t === "light" ? "true" : "false");
+    if (meta) meta.setAttribute("content", t === "light" ? "#F7F8FB" : "#0B0F1A");
+  }
+  setTheme(root.getAttribute("data-theme") === "light" ? "light" : "dark");
+  dark.addEventListener("click", () => { chosen = true; setTheme("dark"); });
+  light.addEventListener("click", () => { chosen = true; setTheme("light"); });
+  if (window.matchMedia) {
+    const mq = matchMedia("(prefers-color-scheme: light)");
+    const follow = e => { if (!chosen) setTheme(e.matches ? "light" : "dark"); };
+    if (mq.addEventListener) mq.addEventListener("change", follow); else if (mq.addListener) mq.addListener(follow);
+  }
 })();

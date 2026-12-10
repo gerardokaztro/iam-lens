@@ -52,6 +52,7 @@
   // ---------- permisos por identidad ----------
   // grants: { action, resources, from } de los Allow. denies: patrones de acción de los Deny incondicionales sobre "*" (D3).
   function collectFromPolicy(model, out, statements, from){
+    if (out.sources) out.sources.add(from); // solo informativo: qué políticas se leyeron (también las que solo traen Deny)
     statements.forEach(st => {
       if (st.NotAction !== undefined) { out.notActionSkipped++; return; }
       const actions = asList(st.Action).map(a => String(a).toLowerCase());
@@ -83,7 +84,7 @@
 
   function buildIdentity(model, entity, type){
     const out = { arn: entity.Arn, name: entity.UserName || entity.RoleName || entity.Arn, type, path: entity.Path || "/",
-                  grants: [], denies: [], boundary: null, boundaryMissing: null, missingPolicies: new Set(),
+                  grants: [], denies: [], boundary: null, boundaryMissing: null, missingPolicies: new Set(), sources: new Set(),
                   notActionSkipped: 0, adminByArn: false };
     if (type === "user") {
       inlinePolicies(model, out, entity.UserPolicyList, "");
@@ -348,7 +349,7 @@
       summary: { users: model.users.length, roles: roles.length, groups: model.groups.size, serviceLinked,
                  analyzed: ids.length, withFindings: ids.filter(i => i.findings.length).length,
                  admins: ids.filter(i => i.admin).length, bySev },
-      identities: identities.map(i => ({ arn: i.arn, name: i.name, type: i.type, admin: i.admin, findings: i.findings }))
+      identities: identities.map(i => ({ arn: i.arn, name: i.name, type: i.type, admin: i.admin, findings: i.findings, policies: Array.from(i.sources) }))
     };
   }
 

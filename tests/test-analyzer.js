@@ -1,6 +1,6 @@
 const assert = require("assert");
 const { load } = require("./harness");
-const { sb, els } = load(["js/shared.js","js/data/privesc-patterns.js","js/analyzer.js"]);
+const { sb } = load(["js/shared.js","js/data/privesc-patterns.js","js/analyzer.js"]);
 const { analyzeRisk, PRIVESC_PATTERNS } = sb.IAMLens.analyzer;
 const pol = (...a) => ({ Statement: [{ Effect:"Allow", Action:a, Resource:"*" }] });
 const titles = f => f.map(x => x.title);
@@ -64,13 +64,38 @@ console.log("ok 6: batch-002 -> sev na, fuente", b.src[0].key + ":" + b.src[0].i
 // 7) Deny no cuenta; statement sin Allow no dispara
 assert.strictEqual(analyzeRisk({ Statement:[{ Effect:"Deny", Action:["iam:PassRole","iam:CreatePolicyVersion"], Resource:"*" }] }).length, 0);
 
-// 8) render completo, escapado y con enlaces solo a dominios esperados
-els["a-input"].value = JSON.stringify(pol("iam:PassRole","lambda:CreateFunction","lambda:InvokeFunction","<img src=x onerror=alert(1)>:x"));
-els["a-analyze"].handlers.click();
-const html = els["a-list"].innerHTML + els["a-summary"].innerHTML;
+// 8) render completo, escapado y con enlaces solo a dominios esperados (se abre cada hallazgo: las fuentes viven en el detalle)
+const { renderHtml, keyOf } = sb.IAMLens.analyzer;
+const hostile = pol("iam:PassRole","lambda:CreateFunction","lambda:InvokeFunction","<img src=x onerror=alert(1)>:x");
+const hostileFindings = analyzeRisk(hostile);
+let html = "";
+hostileFindings.forEach(x => { html += renderHtml(hostileFindings, hostile, { open: keyOf(x) }); });
+assert(hostileFindings.length > 0 && html.includes("fi-b"), "el render no abrió ningún detalle: la prueba no es válida");
 assert(!/<img |<script/i.test(html), "HTML sin escapar");
-const hrefs = (html.match(/href="([^"]+)"/g) || []).map(h => h.slice(6, -1));
+const hrefs = (html.match(/href="([^"]+)"/g) || []).map(h => h.slice(6, -1)).filter(h => h !== "#");
 assert(hrefs.length > 0 && hrefs.every(h => /^https:\/\/(pathfinding\.cloud\/|github\.com\/(gebalamariusz\/cloud-audit|RhinoSecurityLabs\/pacu)\/)/.test(h)), hrefs.join("\n"));
 assert(/rel="noopener noreferrer"/.test(html));
 console.log("ok 8: render escapado; enlaces:", [...new Set(hrefs)].join(" , "));
+// 9) campos para la interfaz: qué statements y acciones disparan cada hallazgo
+const multi = { Statement: [
+  { Sid: "A", Effect: "Allow", Action: ["iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"], Resource: "*" },
+  { Sid: "B", Effect: "Allow", Action: "s3:GetObject", Resource: "*" },
+  { Sid: "C", Effect: "Allow", Action: "s3:*", Resource: "*", Condition: { Bool: { "aws:SecureTransport": "true" } } },
+  { Sid: "D", Effect: "Deny", Action: "iam:PassRole", Resource: "*" } ] };
+f = analyzeRisk(multi);
+const lam = f.find(x => x.kind === "escalation" && /lambda:CreateFunction/.test(x.title));
+assert(lam && JSON.stringify(lam.stmts) === "[0]" && lam.actions.includes("iam:PassRole") && lam.actions.includes("lambda:CreateFunction"), JSON.stringify(lam));
+assert(lam.conditioned === false, "A no tiene Condition");
+const s3 = f.find(x => x.kind === "wildcard" && /s3:\*/.test(x.title));
+assert(s3 && JSON.stringify(s3.stmts) === "[2]" && JSON.stringify(s3.actions) === '["s3:*"]' && s3.conditioned === true, JSON.stringify(s3));
+assert(f.every(x => ["wildcard", "escalation"].includes(x.kind) && Array.isArray(x.stmts) && Array.isArray(x.actions)), "todo hallazgo trae kind, stmts y actions");
+assert(f.every(x => !x.stmts.includes(3)), "el Deny (statement D) nunca aporta a un hallazgo");
+console.log("ok 9: stmts/actions/conditioned por hallazgo");
+// 10) el resumen cuenta por severidad real del repo (crit, high, med, na) y el render filtra
+const counts = sb.IAMLens.analyzer.countBySev(f);
+assert.strictEqual(counts.crit + counts.high + counts.med + counts.na, f.length);
+const only = renderHtml(f, multi, { filter: "high" });
+assert(!/class="sev critical"/.test(only) && /class="sev high"/.test(only), "el filtro por severidad debe ocultar el resto");
+assert(/aria-pressed="true"[^>]*data-sev|data-sev="high" aria-pressed="true"/.test(only), "el filtro activo se marca con aria-pressed");
+console.log("ok 10: conteo por severidad y filtro");
 console.log("\nTODO OK (motor)");
