@@ -3,6 +3,15 @@
 name: Prueba de la Action
 
 on:
+  push:
+    paths:
+      - action.yml
+      - package.json
+      - cli/**
+      - public/js/**
+      - scripts/plan-filter.jq
+      - tests/**
+      - .github/workflows/action-selftest.yml
   pull_request:
     paths:
       - action.yml
